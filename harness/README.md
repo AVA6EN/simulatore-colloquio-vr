@@ -51,6 +51,12 @@ Formato dei messaggi con Unity: [`docs/formato-scambio.md`](../docs/formato-scam
 6. **Approfondimenti**: i `weak_points` segnalati dal modello vengono accumulati e mostrati nella fase di approfondimento, così il recruiter torna sulle risposte deboli.
 7. **Feedback**: a fine colloquio un'altra chiamata valuta la trascrizione con la griglia; il voto complessivo è calcolato dalla harness come media pesata.
 
+Il limite complessivo per una battuta è `turn_timeout_seconds` e comprende i tentativi HTTP
+e le rigenerazioni. In caso di errore o timeout, la sessione usa la battuta di riserva
+della fase e riprova al turno successivo. `TurnRecord` espone il tempo trascorso e
+l'eventuale errore di generazione. La CLI salva la trascrizione prima del feedback e
+permette di riprovare a generarlo.
+
 ## Comandi
 
 Serve il [.NET 8 SDK](https://dotnet.microsoft.com/download). Dalla radice del repository:
@@ -71,6 +77,10 @@ dotnet run --project harness/cli -- chat --recruiter it-tech-lead --difficulty d
 dotnet run --project harness/cli -- eval
 ```
 
+```bash
+dotnet run --project harness/cli -- eval --matrix
+```
+
 `chat` ed `eval` chiamano l'API: serve la chiave in `GEMINI_API_KEY` oppure in un file
 `harness/.env` (già escluso da git) con la riga `GEMINI_API_KEY=...`. La chiave si crea su
 Google AI Studio. **Non committare mai la chiave.**
@@ -86,7 +96,52 @@ Google AI Studio. **Non committare mai la chiave.**
 ## Uso da Unity
 
 `InterviewHarness.Core` non dipende da Unity né da SDK esterni: si compila per
-.NET Standard 2.1 e usa solo Newtonsoft.Json e YamlDotNet. Contiene già `GeminiLlmClient`,
-che chiama Gemini via HTTP, quindi in Unity basta copiare la DLL e passare la chiave.
-Se su visore (Android) `HttpClient` dovesse dare problemi, si può scrivere un `ILlmClient`
-basato su `UnityWebRequest` con lo stesso formato di richiesta.
+.NET Standard 2.1 e usa Newtonsoft.Json e YamlDotNet. Per preparare il materiale da importare:
+
+```bash
+dotnet build harness/src/InterviewHarness.Core/InterviewHarness.Core.csproj -c Release -t:PrepareUnityAssets
+```
+
+Il comando crea `bin/unity/Assets` nella cartella del progetto Core. Copia il contenuto
+nel progetto Unity del team. Usa una sola copia di Newtonsoft.Json se Unity ha già
+il relativo pacchetto. `InterviewGenAi/` comprende il componente di inizializzazione
+e la configurazione del linker. La struttura `StreamingAssets/harness/` va copiata integra.
+
+Aggiungi `GenAiInterview` a un oggetto della scena. Da uno script Unity, sul thread
+principale, chiama `await genAi.InitializeAsync(chiave)` e usa `genAi.Controller`.
+Sul desktop puoi omettere il parametro se il processo Unity riceve `GEMINI_API_KEY`.
+La chiave viene fornita a runtime. Il pacchetto può essere generato senza credenziali.
+
+```csharp
+await genAi.InitializeAsync(chiave);
+var controller = genAi.Controller;
+var cancellation = genAi.LifetimeToken;
+var turn = await controller.StartAsync(new SessionStart
+{
+    StudentProfileId = "studente-esempio",
+    PositionId = "junior-developer",
+    RecruiterId = "it-tech-lead",
+    Difficulty = "medio"
+}, cancellation);
+// Mostrare e pronunciare turn.Speech. Inviare questa chiamata quando arriva una risposta.
+turn = await controller.RespondAsync(new CandidateTurn { Text = risposta }, cancellation);
+if (turn.EndOfInterview)
+{
+    // Dopo il parlato dell'ultima battuta.
+    InterviewEnd end = await controller.EndAsync(cancellation);
+    // Mostrare end.Feedback e ripetere EndAsync se la generazione è fallita.
+}
+```
+
+I tipi dei messaggi sono nel namespace `InterviewHarness.Exchange`. Per il menu,
+`Positions`, `Recruiters` e `Difficulties` restituiscono id ed etichette.
+Per un CV dal menu usa `SessionStart.StudentProfile` al posto di `StudentProfileId`.
+
+Su Android il componente estrae i file dichiarati nel manifesto degli StreamingAssets
+nella cache Unity. Il controller salva trascrizioni e feedback in
+`Application.persistentDataPath/interview-runs`. Usa `LastTurn` per leggere tempo ed
+eventuali errori di generazione, e `StorageError` per segnalare problemi di salvataggio.
+Un errore di feedback permette un nuovo tentativo senza ripetere il colloquio.
+
+Per verificare il progetto integrato, prova avvio, invio, feedback e riavvio su desktop
+e su visore. Il test .NET del controller copre lo stesso scambio con un modello simulato.
