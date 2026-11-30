@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
@@ -43,6 +44,8 @@ namespace InterviewHarness.Config
                 throw new HarnessException($"Cartella di configurazione non trovata: {configDir}");
 
             var settings = LoadSettings(configDir);
+            if (settings.TurnTimeoutSeconds <= 0)
+                throw new HarnessException("turn_timeout_seconds deve essere maggiore di zero.");
             var phases = ReadYaml<PhasesFile>(Path.Combine(configDir, "phases.yaml")).Phases;
             var recruiters = ReadYaml<RecruitersFile>(Path.Combine(configDir, "recruiters.yaml"));
             var evaluation = ReadYaml<EvaluationGrid>(Path.Combine(configDir, "evaluation.yaml"));
@@ -79,10 +82,22 @@ namespace InterviewHarness.Config
             ?? throw new HarnessException($"Livello di difficoltà '{id}' non trovato in recruiters.yaml");
 
         public StudentProfile LoadStudent(string id) =>
-            ReadYaml<StudentProfile>(Path.Combine(RootDir, "data", "students", id + ".yaml"));
+            ReadYaml<StudentProfile>(DataFile("students", id));
 
         public JobPosition LoadPosition(string id) =>
-            ReadYaml<JobPosition>(Path.Combine(RootDir, "data", "positions", id + ".yaml"));
+            ReadYaml<JobPosition>(DataFile("positions", id));
+
+        public IReadOnlyList<JobPosition> LoadPositions() =>
+            Directory.EnumerateFiles(Path.Combine(RootDir, "data", "positions"), "*.yaml")
+                .OrderBy(path => path, StringComparer.Ordinal)
+                .Select(ReadYaml<JobPosition>).ToArray();
+
+        private string DataFile(string category, string id)
+        {
+            if (string.IsNullOrWhiteSpace(id) || !Regex.IsMatch(id, @"\A[a-zA-Z0-9_-]+\z"))
+                throw new HarnessException("Identificativo del profilo o della posizione non valido.");
+            return Path.Combine(RootDir, "data", category, id + ".yaml");
+        }
 
         /// <summary>Legge un file di prompt relativo a harness/prompts/.</summary>
         public string ReadPrompt(string relativePath)

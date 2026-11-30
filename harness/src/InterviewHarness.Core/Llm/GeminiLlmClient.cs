@@ -60,7 +60,7 @@ namespace InterviewHarness.Llm
                             await Task.Delay(TimeSpan.FromSeconds(Math.Pow(2, attempt + 1)), cancellationToken).ConfigureAwait(false);
                             continue;
                         }
-                        throw new HarnessException($"Errore Gemini {(int)response.StatusCode} ({request.Purpose}): {ErrorMessage(text)}");
+                        throw new HarnessException($"Errore Gemini {(int)response.StatusCode} ({request.Purpose}): {ErrorMessage(response.StatusCode, text)}");
                     }
                 }
             }
@@ -149,10 +149,25 @@ namespace InterviewHarness.Llm
         private static bool IsRetryable(HttpStatusCode code) =>
             code == (HttpStatusCode)429 || (int)code >= 500;
 
-        private static string ErrorMessage(string body)
+        private static string ErrorMessage(HttpStatusCode status, string body)
         {
-            try { return (string?)JObject.Parse(body)["error"]?["message"] ?? body; }
-            catch (JsonException) { return body; }
+            switch (status)
+            {
+                case HttpStatusCode.Unauthorized:
+                case HttpStatusCode.Forbidden:
+                    return "Verifica la chiave API Gemini e le autorizzazioni del progetto.";
+                case (HttpStatusCode)429:
+                    return "Limite di richieste o quota Gemini raggiunti. Riprova più tardi.";
+                case HttpStatusCode.NotFound:
+                    return "Il modello configurato non è disponibile per questo progetto.";
+                case HttpStatusCode.BadRequest:
+                    if (body.IndexOf("API key not valid", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        body.IndexOf("API_KEY_INVALID", StringComparison.Ordinal) >= 0)
+                        return "Chiave API Gemini non valida.";
+                    return "Richiesta non valida. Verifica il modello e i parametri di generazione.";
+                default:
+                    return "Il servizio non ha accettato la richiesta.";
+            }
         }
 
         public void Dispose()

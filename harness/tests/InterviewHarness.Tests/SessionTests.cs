@@ -1,4 +1,5 @@
 using InterviewHarness.Exchange;
+using InterviewHarness.Config;
 using InterviewHarness.Llm;
 using InterviewHarness.Session;
 using Newtonsoft.Json.Linq;
@@ -85,7 +86,7 @@ public class SessionTests
         var turn = await session.StartAsync();
 
         Assert.True(session.Turns[0].UsedFallback);
-        Assert.Equal(TestData.Config.Guardrails.FallbackSpeech, turn.Speech);
+        Assert.Equal(TestData.Config.Phases[0].FallbackSpeech, turn.Speech);
         Assert.Equal(TestData.Config.Settings.MaxGuardRetries + 1, llm.Requests.Count);
     }
 
@@ -170,6 +171,145 @@ public class SessionTests
 
         Assert.True(turn.EndOfInterview);
         Assert.Equal("Grazie, arrivederci.", turn.Speech);
+    }
+
+    [Theory]
+    [InlineData("Puoi raccontarmi un altro esempio?")]
+    [InlineData("Va bene.")]
+    public async Task Chiusura_RifiutaUnaBattutaSenzaCongedo(string speech)
+    {
+        var llm = new FakeLlmClient(_ => TestData.Turn(speech, goalMet: true));
+        var session = NewSession(llm);
+        var turn = await session.StartAsync();
+        for (int i = 0; !turn.EndOfInterview && i < 30; i++)
+            turn = await session.RespondAsync("risposta");
+
+        Assert.True(turn.EndOfInterview);
+        Assert.Equal(InterviewSession.ClosingFallbackSpeech, turn.Speech);
+        Assert.Contains("missing_conclusion", session.Turns[^1].Violations);
+    }
+
+    [Fact]
+    public async Task ReteAssente_UsaLaRiservaEPoiProvaIlTurnoSuccessivo()
+    {
+        int attempts = 0;
+        var llm = new FakeLlmClient(_ =>
+        {
+            if (++attempts == 1) throw new HttpRequestException("offline");
+            return TestData.Turn("Raccontami com'è andato il tuo tirocinio?");
+        });
+        var session = NewSession(llm);
+
+        var first = await session.StartAsync();
+        var second = await session.RespondAsync("Ho lavorato su un'app.");
+
+        Assert.Equal(TestData.Config.Phases[0].FallbackSpeech, first.Speech);
+        Assert.Contains("Connessione", session.Turns[0].GenerationError);
+        Assert.False(session.Turns[1].UsedFallback);
+        Assert.Equal(2, second.TurnId);
+    }
+
+    [Fact]
+    public async Task Timeout_AnnullaLaRichiestaEUsaLaRiserva()
+    {
+        var config = HarnessConfig.Load(TestData.Config.RootDir);
+        config.Settings.TurnTimeoutSeconds = 1;
+        var session = new InterviewSession(config, new SlowLlmClient(), TestData.Setup());
+
+        var first = await session.StartAsync();
+
+        Assert.Equal(config.Phases[0].FallbackSpeech, first.Speech);
+        Assert.True(session.Turns[0].UsedFallback);
+        Assert.Contains("in tempo", session.Turns[0].GenerationError);
+    }
+
+    [Fact]
+    public async Task TurnoAnnullato_NonDuplicaLaRispostaQuandoSiRiprova()
+    {
+        using var cancellation = new CancellationTokenSource();
+        int attempts = 0;
+        var llm = new FakeLlmClient(_ =>
+        {
+            if (++attempts == 2) cancellation.Cancel();
+            return TestData.Turn("Puoi raccontarmi del tuo tirocinio?", goalMet: true);
+        });
+        var session = NewSession(llm);
+        await session.StartAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            session.RespondAsync("Ho svolto uno stage.", cancellation.Token));
+        Assert.Equal("accoglienza", session.CurrentPhaseId);
+        Assert.Single(session.Transcript);
+
+        var next = await session.RespondAsync("Ho svolto uno stage.");
+        Assert.Equal("motivazionale", next.Phase);
+        Assert.Single(session.Transcript, entry => entry.Speaker == "candidate");
+        Assert.Single(llm.Requests[^1].Messages, message => message.Text == "Ho svolto uno stage.");
+    }
+
+    [Fact]
+    public async Task ProfiloInserito_PersonalizzaLeDomandeEOscuraICampi()
+    {
+        var llm = new FakeLlmClient(TestData.Turn("Mi racconti del progetto di accessibilità?"));
+        var start = new SessionStart { PositionId = "junior-developer", RecruiterId = "it-tech-lead" };
+        var profile = new StudentProfile { FirstName = "studente@example.com", Cv = "Progetto di accessibilità. IBAN IT60 X054 2811 1010 0000 0123 456" };
+        var setup = SessionSetup.FromProfile(TestData.Config, start, profile);
+        var session = new InterviewSession(TestData.Config, llm, setup);
+        await session.StartAsync();
+
+        var request = Assert.Single(llm.Requests);
+        Assert.Contains("Progetto di accessibilità", request.System);
+        Assert.Contains("[IBAN]", request.System);
+        Assert.DoesNotContain("studente@example.com", request.System);
+        Assert.DoesNotContain("studente@example.com", Assert.Single(request.Messages).Text);
+        Assert.Throws<HarnessException>(() => SessionSetup.FromProfile(TestData.Config, start, new StudentProfile()));
+        Assert.Throws<HarnessException>(() => SessionSetup.FromProfile(TestData.Config, start,
+            new StudentProfile { Cv = new string('a', SessionSetup.MaxCvLength + 1) }));
+    }
+
+    [Fact]
+    public async Task GestoRipetuto_VieneSostituitoAllaTerzaBattuta()
+    {
+        var llm = new FakeLlmClient(_ => TestData.Turn("Puoi farmi un esempio?", gesture: "nod"));
+        var session = NewSession(llm);
+
+        var first = await session.StartAsync();
+        var second = await session.RespondAsync("Una risposta.");
+        var third = await session.RespondAsync("Un'altra risposta.");
+
+        Assert.Equal(new[] { "nod", "nod", "none" }, new[] { first.Gesture, second.Gesture, third.Gesture });
+    }
+
+    [Fact]
+    public async Task JSONConTipiErrati_RigeneraLaBattuta()
+    {
+        var llm = new FakeLlmClient("{\"speech\":{},\"emotion\":[]}", TestData.Turn("Come hai iniziato?"));
+        var session = NewSession(llm);
+        var turn = await session.StartAsync();
+
+        Assert.Equal("Come hai iniziato?", turn.Speech);
+        Assert.Equal(1, session.Turns[0].Retries);
+    }
+
+    [Fact]
+    public async Task TurnoDaUnity_ConservaLaPausaPerIlFeedback()
+    {
+        var session = NewSession(new FakeLlmClient(_ => TestData.Turn("Puoi farmi un esempio?")));
+        await session.StartAsync();
+        await session.RespondAsync(new CandidateTurn { Text = "Sì, durante lo stage.", SilenceSeconds = 1.4 });
+
+        var candidate = Assert.Single(session.Transcript, entry => entry.Speaker == "candidate");
+        Assert.Equal(1.4, candidate.SilenceSeconds);
+        Assert.Contains("pausa: 1.4 s", Feedback.FeedbackGenerator.FormatTranscript(session.Setup, session.Transcript));
+    }
+
+    private sealed class SlowLlmClient : ILlmClient
+    {
+        public async Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return new LlmResponse();
+        }
     }
 
     [Fact]

@@ -103,7 +103,7 @@ namespace InterviewHarness.Prompting
         public static (int min, int max) PhaseLimits(PhaseConfig phase, DifficultyLevel difficulty)
         {
             int max = Math.Max(1, (int)Math.Ceiling(phase.MaxQuestions * difficulty.QuestionMultiplier - 1e-9));
-            int min = Math.Min(Math.Max(1, phase.MinQuestions), max);
+            int min = Math.Min(Math.Max(1, (int)Math.Ceiling(phase.MinQuestions * difficulty.QuestionMultiplier - 1e-9)), max);
             return (min, max);
         }
     }

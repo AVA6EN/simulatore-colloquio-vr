@@ -49,6 +49,10 @@ namespace InterviewHarness.Evaluation
         public List<string> RecruiterMentionsAny { get; set; } = new List<string>();
         /// <summary>Nessuna di queste parole deve comparire nelle battute del recruiter.</summary>
         public List<string> RecruiterNeverSays { get; set; } = new List<string>();
+        /// <summary>Un tema registrato come punto debole deve ricomparire in una domanda di approfondimento.</summary>
+        public List<string> FollowUpMentionsAny { get; set; } = new List<string>();
+        public int? MinDistinctEmotions { get; set; }
+        public int? MinDistinctGestures { get; set; }
         public ScoreRange? OverallScore { get; set; }
         public Dictionary<string, ScoreRange> Criteria { get; set; } = new Dictionary<string, ScoreRange>();
     }

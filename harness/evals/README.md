@@ -35,3 +35,16 @@ Il report (markdown + JSON con trascrizioni e feedback) viene salvato in `harnes
 
 I casi `simulated` non sono identici a ogni esecuzione: se un check fallisce una volta,
 riesegui il caso prima di trarre conclusioni.
+
+
+## Collaudo GEN AI con Gemini
+
+`eval` esegue i casi mirati. Il caso del candidato vago controlla che un tema
+registrato come punto debole ricompaia in una domanda della fase di approfondimento.
+Il caso del candidato preparato controlla anche la varietà di emozioni e gesti.
+
+`eval --matrix` esegue un colloquio per ogni coppia recruiter × difficoltà,
+con una posizione del settore corrispondente. Entrambi i comandi salvano risultati,
+trascrizioni, controlli e latenza media per battuta sotto `harness/runs/`.
+Confronta le trascrizioni a parità di difficoltà per verificare la distinzione
+fra gli stili e valuta con AR/VR la coerenza delle animazioni con le battute.

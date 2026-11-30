@@ -5,6 +5,7 @@ using InterviewHarness.AnthropicClient;
 using InterviewHarness.Config;
 using InterviewHarness.Evaluation;
 using InterviewHarness.Exchange;
+using InterviewHarness.Guardrails;
 using InterviewHarness.Prompting;
 using InterviewHarness.Session;
 
@@ -53,6 +54,7 @@ static class Commands
               --difficulty <id>   default: medio
               --json              (chat) mostra anche i messaggi JSON inviati a Unity
               --phase <id>        (prompt) fase da mostrare, default: la prima
+              --matrix            (eval) verifica tutte le combinazioni recruiter × difficoltà
 
             Il fornitore si sceglie in harness/config/settings.yaml (provider: gemini | anthropic).
             La chiave API si legge da GEMINI_API_KEY (o ANTHROPIC_API_KEY) oppure dal file
@@ -68,8 +70,10 @@ static class Commands
         if (index < 0) throw new HarnessException($"Fase '{opts.Phase}' non trovata.");
         var (min, max) = PromptBuilder.PhaseLimits(config.Phases[index], setup.Difficulty);
         var builder = new PromptBuilder(config);
-        Console.WriteLine(builder.BuildRecruiterSystem(setup, $"Corso: {setup.Student.Course}\n\n{setup.Student.Cv}",
-            new PhaseState { PhaseIndex = index, MinQuestions = min, MaxQuestions = max }, new List<string>()));
+        var redactor = new PiiRedactor(config.Guardrails.PiiRedaction);
+        var prompt = builder.BuildRecruiterSystem(setup, $"Corso: {setup.Student.Course}\n\n{setup.Student.Cv}",
+            new PhaseState { PhaseIndex = index, MinQuestions = min, MaxQuestions = max }, new List<string>());
+        Console.WriteLine(redactor.Redact(prompt));
         return 0;
     }
 
@@ -95,29 +99,56 @@ static class Commands
             turn = await session.RespondAsync(line);
         }
 
-        Console.WriteLine("\nGenero il feedback...\n");
-        var end = await session.EndAsync();
+        string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss-fffffff", CultureInfo.InvariantCulture);
+        object Run(FeedbackReport? feedback) => new
+        {
+            setup = opts.SetupIds(), transcript = session.Transcript, turns = session.Turns, feedback,
+        };
+
+        string path = SaveRun(config, "chat", Run(null), stamp);
+        InterviewEnd end;
+        while (true)
+        {
+            Console.WriteLine("\nGenero il feedback...\n");
+            try
+            {
+                end = await session.EndAsync();
+                break;
+            }
+            catch (HarnessException ex)
+            {
+                Console.Error.WriteLine(ex.Message);
+                Console.Error.WriteLine($"Trascrizione salvata in {path}");
+                if (Console.IsInputRedirected) return 1;
+                Console.WriteLine("Premi Invio per riprovare o scrivi /fine per uscire.");
+                if (Console.ReadLine()?.Trim() != "") return 1;
+            }
+        }
+
+        SaveRun(config, "chat", Run(end.Feedback), stamp);
         PrintFeedback(end.Feedback);
         if (opts.Json) Console.WriteLine(ExchangeSerializer.ToJson(end, indented: true));
 
-        string path = SaveRun(config, "chat", new { setup = opts.SetupIds(), transcript = session.Transcript, turns = session.Turns, feedback = end.Feedback });
         Console.WriteLine($"\nTrascrizione salvata in {path}");
+        Console.WriteLine($"Tempo medio per battuta: {session.Turns.Average(t => t.ElapsedMilliseconds):0} ms.");
         return 0;
     }
 
     public static async Task<int> Eval(HarnessConfig config, Options opts)
     {
         string casesDir = Path.Combine(config.RootDir, "evals", "cases");
-        var files = Directory.GetFiles(casesDir, "*.yaml").OrderBy(f => f).ToList();
+        IEnumerable<EvalCase> cases = opts.Matrix
+            ? EvalRunner.ProfileMatrix(config)
+            : Directory.GetFiles(casesDir, "*.yaml").OrderBy(f => f).Select(HarnessConfig.ReadYaml<EvalCase>);
         if (opts.Positional != null)
-            files = files.Where(f => Path.GetFileNameWithoutExtension(f) == opts.Positional).ToList();
-        if (files.Count == 0) throw new HarnessException("Nessun caso di test trovato.");
+            cases = cases.Where(evalCase => evalCase.Id == opts.Positional);
+        var selected = cases.ToList();
+        if (selected.Count == 0) throw new HarnessException("Nessun caso di test trovato.");
 
         var runner = new EvalRunner(config, CreateClient(config));
         var results = new List<EvalResult>();
-        foreach (var file in files)
+        foreach (var evalCase in selected)
         {
-            var evalCase = HarnessConfig.ReadYaml<EvalCase>(file);
             Console.Write($"▶ {evalCase.Id} ... ");
             var result = await runner.RunAsync(evalCase);
             results.Add(result);
@@ -139,6 +170,7 @@ static class Commands
         {
             id = r.Case.Id, passed = r.Passed, error = r.Error, checks = r.Checks,
             transcript = r.Transcript, turns = r.Turns, feedback = r.Feedback,
+            average_turn_ms = AverageTurnMilliseconds(r),
         }), stamp);
 
         int passed = results.Count(r => r.Passed);
@@ -183,6 +215,7 @@ static class Commands
         Console.ForegroundColor = ConsoleColor.DarkGray;
         string extra = record.Retries > 0 ? $", rigenerata {record.Retries}x: {string.Join(", ", record.Violations)}" : "";
         if (record.UsedFallback) extra += ", BATTUTA DI RISERVA";
+        if (record.GenerationError != null) extra += $", {record.GenerationError}";
         Console.WriteLine($"[{turn.Phase} | {turn.Emotion} | {turn.Gesture}{extra}]");
         Console.ResetColor();
         Console.WriteLine($"{session.Setup.Persona.Name}: {turn.Speech}\n");
@@ -213,10 +246,11 @@ static class Commands
         sb.AppendLine();
         sb.AppendLine($"Fornitore: `{config.Settings.Provider}` · modello: `{config.Settings.Model}` · effort battute: `{config.Settings.TurnEffort}` · effort feedback: `{config.Settings.FeedbackEffort}`");
         sb.AppendLine();
-        sb.AppendLine("| Caso | Esito | Check superati | Battute | Voto | Token in/out |");
-        sb.AppendLine("|---|---|---|---|---|---|");
+        sb.AppendLine("| Caso | Esito | Check superati | Battute | Media per battuta (ms) | Voto | Token in/out |");
+        sb.AppendLine("|---|---|---|---|---|---|---|");
         foreach (var r in results)
             sb.AppendLine($"| {r.Case.Id} | {(r.Passed ? "✅" : "❌")} | {r.Checks.Count(c => c.Passed)}/{r.Checks.Count} | {r.Turns.Count} | " +
+                          $"{(AverageTurnMilliseconds(r)?.ToString("0", CultureInfo.InvariantCulture) ?? "-")} | " +
                           $"{(r.Feedback == null ? "-" : r.Feedback.OverallScore.ToString("0.0", CultureInfo.InvariantCulture))} | {r.InputTokens}/{r.OutputTokens} |");
         foreach (var r in results)
         {
@@ -231,13 +265,25 @@ static class Commands
         return sb.ToString();
     }
 
+    private static double? AverageTurnMilliseconds(EvalResult result) =>
+        result.Turns.Count == 0 ? null : result.Turns.Average(turn => turn.ElapsedMilliseconds);
+
     private static string SaveRun(HarnessConfig config, string kind, object data, string? stamp = null)
     {
         stamp ??= DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         string dir = Path.Combine(config.RootDir, "runs");
         Directory.CreateDirectory(dir);
         string path = Path.Combine(dir, $"{stamp}-{kind}.json");
-        File.WriteAllText(path, ExchangeSerializer.ToJson(data, indented: true));
+        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, ExchangeSerializer.ToJson(data, indented: true));
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
         return path;
     }
 }
@@ -252,6 +298,7 @@ sealed class Options
     public string Difficulty { get; private set; } = "medio";
     public string? Phase { get; private set; }
     public bool Json { get; private set; }
+    public bool Matrix { get; private set; }
 
     public static Options Parse(string[] args)
     {
@@ -268,6 +315,7 @@ sealed class Options
                 case "--difficulty": o.Difficulty = Next(); break;
                 case "--phase": o.Phase = Next(); break;
                 case "--json": o.Json = true; break;
+                case "--matrix": o.Matrix = true; break;
                 default:
                     if (args[i].StartsWith("--")) throw new HarnessException($"Opzione sconosciuta: {args[i]}");
                     o.Positional = args[i];

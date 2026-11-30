@@ -92,6 +92,29 @@ public class ConfigTests
     }
 
     [Fact]
+    public void OgniSettore_HaUnaPosizioneEIlPromptFunzionaPerOgniLivello()
+    {
+        var config = TestData.Config;
+        var positionIds = Directory.GetFiles(Path.Combine(config.RootDir, "data", "positions"), "*.yaml")
+            .Select(Path.GetFileNameWithoutExtension);
+        var positions = positionIds.Select(id => config.LoadPosition(id!)).ToList();
+        var builder = new PromptBuilder(config);
+        foreach (var persona in config.Recruiters.Personas)
+        {
+            var position = Assert.Single(positions, p => p.Sector == persona.Sector);
+            foreach (var difficulty in config.Recruiters.DifficultyLevels)
+            {
+                var setup = Session.SessionSetup.FromIds(config, "studente-esempio", position.Id, persona.Id, difficulty.Id);
+                var prompt = builder.BuildRecruiterSystem(setup, "CV", new PhaseState(), Array.Empty<string>());
+                Assert.Contains(persona.Name, prompt);
+                Assert.Contains(difficulty.Name, prompt);
+                Assert.Contains(position.Title, prompt);
+                Assert.DoesNotContain("{{", prompt);
+            }
+        }
+    }
+
+    [Fact]
     public void IdInesistente_DaErroreChiaro()
     {
         var ex = Assert.Throws<HarnessException>(() => TestData.Config.GetPersona("non-esiste"));
