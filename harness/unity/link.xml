@@ -1,0 +1,5 @@
+<linker>
+  <assembly fullname="InterviewHarness.Core" preserve="all" />
+  <assembly fullname="Newtonsoft.Json" preserve="all" />
+  <assembly fullname="YamlDotNet" preserve="all" />
+</linker>
