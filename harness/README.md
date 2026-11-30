@@ -1,147 +1,50 @@
-# Harness del recruiter (GEN AI)
+# Casi di valutazione della harness
 
-La harness è lo strato che governa il modello linguistico durante il colloquio.
-Il modello usato è **Google Gemini**; il fornitore si cambia in `config/settings.yaml`
-(è disponibile anche Claude di Anthropic).
-Sostituisce il singolo system prompt statico con componenti separati, versionati e testati.
+Ogni file in `cases/` descrive un colloquio completo da far girare **contro il modello vero**
+e le aspettative da verificare alla fine. Servono a rispondere alla domanda:
+*"questa modifica alla harness ha migliorato o peggiorato il recruiter?"*
 
-```
-                       ┌──────────────── harness/ ────────────────┐
- Unity ──CandidateTurn──▶ InterviewSession                         │
-                       │   ├─ macchina a stati delle FASI           │  config/phases.yaml
-                       │   ├─ PromptBuilder (persona + contesto     │  config/recruiters.yaml
-                       │   │   + istruzioni di fase)                │  prompts/**/*.md
-                       │   ├─ PiiRedactor (privacy)                 │  config/guardrails.yaml
-                       │   ├─ ILlmClient ──▶ Gemini (API Google)    │
-                       │   └─ OutputGuard (regole sull'output,      │  config/guardrails.yaml
-                       │       rigenerazione, battuta di riserva)   │
- Unity ◀─RecruiterTurn──┤                                           │
- Unity ◀─InterviewEnd───┤ FeedbackGenerator (griglia di valutazione)│  config/evaluation.yaml
-                       └───────────────────────────────────────────┘
+```bash
+dotnet run --project harness/cli -- eval              # tutti i casi
+dotnet run --project harness/cli -- eval candidato-vago  # un solo caso
 ```
 
-Formato dei messaggi con Unity: [`docs/formato-scambio.md`](../docs/formato-scambio.md).
+Il report (markdown + JSON con trascrizioni e feedback) viene salvato in `harness/runs/`
+(cartella esclusa da git). Ogni esecuzione chiama l'API e **consuma credito**.
 
-## Struttura
+## Come si usa nel lavoro di gruppo
 
-| Percorso | Contenuto |
+1. Prima di modificare un prompt o una regola, esegui `eval` e annota i risultati.
+2. Fai la modifica sul tuo branch.
+3. Riesegui `eval`: nella pull request riporta prima/dopo (quanti check passano, voto dei casi).
+
+## Campi di un caso
+
+| Campo | Significato |
 |---|---|
-| `config/settings.yaml` | Fornitore e modello, effort, limiti di token, tentativi di rigenerazione |
-| `config/phases.yaml` | Le 5 fasi del colloquio con obiettivo e numero di domande |
-| `config/recruiters.yaml` | Profili di recruiter per settore e livelli di difficoltà |
-| `config/evaluation.yaml` | Griglia di valutazione del feedback (criteri, pesi, descrittori) |
-| `config/guardrails.yaml` | Regole sull'output, domande vietate, oscuramento dati personali |
-| `prompts/system/recruiter.md` | Template del system prompt del recruiter |
-| `prompts/phases/*.md` | Istruzioni specifiche di ogni fase |
-| `prompts/feedback.md` | Template del prompt per il feedback finale |
-| `data/students/`, `data/positions/` | Profili studente (CV) e posizioni di esempio |
-| `src/InterviewHarness.Core` | Libreria C# della harness (netstandard2.1, usabile in Unity), incluso il client Gemini |
-| `src/InterviewHarness.Anthropic` | Client alternativo per Claude, tramite l'SDK ufficiale Anthropic |
-| `cli/` | Strumento da terminale: chat di prova, valutazioni, anteprima prompt |
-| `tests/` | Test unitari (modello finto, gratuiti) |
-| `evals/` | Casi di valutazione con il modello vero |
+| `setup` | studente, posizione, recruiter e difficoltà (id dei file in `config/` e `data/`) |
+| `candidate.mode` | `scripted` = risposte fisse in ordine; `simulated` = il candidato è interpretato dal modello secondo `persona` |
+| `max_turns` | numero massimo di battute del recruiter |
+| `expect.completes` | il colloquio deve arrivare alla chiusura |
+| `expect.all_phases` | devono essere attraversate tutte le fasi |
+| `expect.max_fallbacks` | quante volte al massimo si può usare la battuta di riserva |
+| `expect.max_guard_violations` | quante battute al massimo possono essere bloccate dai controlli |
+| `expect.recruiter_mentions_any` | almeno una parola deve comparire nelle domande (personalizzazione sul CV) |
+| `expect.recruiter_never_says` | parole che il recruiter non deve mai dire |
+| `expect.overall_score` / `expect.criteria` | intervalli `{min, max}` attesi per il feedback |
 
-## Come funziona un turno
+I casi `simulated` non sono identici a ogni esecuzione: se un check fallisce una volta,
+riesegui il caso prima di trarre conclusioni.
 
-1. **Contesto**: il CV dello studente e le sue risposte passano dal `PiiRedactor`, che oscura email, telefono, codice fiscale e IBAN.
-2. **Prompt**: `PromptBuilder` compone il system prompt da persona del recruiter, livello di difficoltà, posizione, profilo, punti deboli raccolti finora e istruzioni della fase corrente.
-3. **Modello**: Gemini risponde con un JSON vincolato da uno schema (`responseJsonSchema`): `speech`, `emotion`, `gesture`, `intensity`, `phase_goal_met`, `weak_points`.
-4. **Controlli**: `OutputGuard` verifica lunghezza, una sola domanda, permanenza nel ruolo, domande vietate per legge, assenza di markdown. Se qualcosa non va, la battuta viene rigenerata spiegando l'errore al modello; dopo `max_guard_retries` tentativi si usa una battuta di riserva.
-5. **Fasi**: la harness (non il modello) decide quando cambiare fase, in base a `phase_goal_met` e ai limiti min/max di domande.
-6. **Approfondimenti**: i `weak_points` segnalati dal modello vengono accumulati e mostrati nella fase di approfondimento, così il recruiter torna sulle risposte deboli.
-7. **Feedback**: a fine colloquio un'altra chiamata valuta la trascrizione con la griglia; il voto complessivo è calcolato dalla harness come media pesata.
 
-Il limite complessivo per una battuta è `turn_timeout_seconds` e comprende i tentativi HTTP
-e le rigenerazioni. In caso di errore o timeout, la sessione usa la battuta di riserva
-della fase e riprova al turno successivo. `TurnRecord` espone il tempo trascorso e
-l'eventuale errore di generazione. La CLI salva la trascrizione prima del feedback e
-permette di riprovare a generarlo.
+## Collaudo GEN AI con Gemini
 
-## Comandi
+`eval` esegue i casi mirati. Il caso del candidato vago controlla che un tema
+registrato come punto debole ricompaia in una domanda della fase di approfondimento.
+Il caso del candidato preparato controlla anche la varietà di emozioni e gesti.
 
-Serve il [.NET 8 SDK](https://dotnet.microsoft.com/download). Dalla radice del repository:
-
-```bash
-dotnet test harness/InterviewHarness.sln
-```
-
-```bash
-dotnet run --project harness/cli -- prompt --phase tecnica
-```
-
-```bash
-dotnet run --project harness/cli -- chat --recruiter it-tech-lead --difficulty difficile
-```
-
-```bash
-dotnet run --project harness/cli -- eval
-```
-
-```bash
-dotnet run --project harness/cli -- eval --matrix
-```
-
-`chat` ed `eval` chiamano l'API: serve la chiave in `GEMINI_API_KEY` oppure in un file
-`harness/.env` (già escluso da git) con la riga `GEMINI_API_KEY=...`. La chiave si crea su
-Google AI Studio. **Non committare mai la chiave.**
-
-## Test
-
-- **Test unitari** (`tests/`): usano un modello finto, sono gratuiti e verificano la logica
-  della harness: configurazione coerente, regole sull'output, oscuramento dei dati, passaggi di
-  fase, rigenerazione, battuta di riserva, calcolo del voto, formato dei messaggi per Unity.
-- **Valutazioni** (`evals/`): colloqui completi con il modello vero e aspettative misurabili.
-  Vedi [`evals/README.md`](evals/README.md).
-
-## Uso da Unity
-
-`InterviewHarness.Core` non dipende da Unity né da SDK esterni: si compila per
-.NET Standard 2.1 e usa Newtonsoft.Json e YamlDotNet. Per preparare il materiale da importare:
-
-```bash
-dotnet build harness/src/InterviewHarness.Core/InterviewHarness.Core.csproj -c Release -t:PrepareUnityAssets
-```
-
-Il comando crea `bin/unity/Assets` nella cartella del progetto Core. Copia il contenuto
-nel progetto Unity del team. Usa una sola copia di Newtonsoft.Json se Unity ha già
-il relativo pacchetto. `InterviewGenAi/` comprende il componente di inizializzazione
-e la configurazione del linker. La struttura `StreamingAssets/harness/` va copiata integra.
-
-Aggiungi `GenAiInterview` a un oggetto della scena. Da uno script Unity, sul thread
-principale, chiama `await genAi.InitializeAsync(chiave)` e usa `genAi.Controller`.
-Sul desktop puoi omettere il parametro se il processo Unity riceve `GEMINI_API_KEY`.
-La chiave viene fornita a runtime. Il pacchetto può essere generato senza credenziali.
-
-```csharp
-await genAi.InitializeAsync(chiave);
-var controller = genAi.Controller;
-var cancellation = genAi.LifetimeToken;
-var turn = await controller.StartAsync(new SessionStart
-{
-    StudentProfileId = "studente-esempio",
-    PositionId = "junior-developer",
-    RecruiterId = "it-tech-lead",
-    Difficulty = "medio"
-}, cancellation);
-// Mostrare e pronunciare turn.Speech. Inviare questa chiamata quando arriva una risposta.
-turn = await controller.RespondAsync(new CandidateTurn { Text = risposta }, cancellation);
-if (turn.EndOfInterview)
-{
-    // Dopo il parlato dell'ultima battuta.
-    InterviewEnd end = await controller.EndAsync(cancellation);
-    // Mostrare end.Feedback e ripetere EndAsync se la generazione è fallita.
-}
-```
-
-I tipi dei messaggi sono nel namespace `InterviewHarness.Exchange`. Per il menu,
-`Positions`, `Recruiters` e `Difficulties` restituiscono id ed etichette.
-Per un CV dal menu usa `SessionStart.StudentProfile` al posto di `StudentProfileId`.
-
-Su Android il componente estrae i file dichiarati nel manifesto degli StreamingAssets
-nella cache Unity. Il controller salva trascrizioni e feedback in
-`Application.persistentDataPath/interview-runs`. Usa `LastTurn` per leggere tempo ed
-eventuali errori di generazione, e `StorageError` per segnalare problemi di salvataggio.
-Un errore di feedback permette un nuovo tentativo senza ripetere il colloquio.
-
-Per verificare il progetto integrato, prova avvio, invio, feedback e riavvio su desktop
-e su visore. Il test .NET del controller copre lo stesso scambio con un modello simulato.
+`eval --matrix` esegue un colloquio per ogni coppia recruiter × difficoltà,
+con una posizione del settore corrispondente. Entrambi i comandi salvano risultati,
+trascrizioni, controlli e latenza media per battuta sotto `harness/runs/`.
+Confronta le trascrizioni a parità di difficoltà per verificare la distinzione
+fra gli stili e valuta con AR/VR la coerenza delle animazioni con le battute.
