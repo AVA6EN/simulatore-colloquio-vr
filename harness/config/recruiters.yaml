@@ -41,7 +41,7 @@ personas:
 difficulty_levels:
   - id: facile
     name: Facile
-    question_multiplier: 1.0
+    question_multiplier: 0.75
     behavior: >
       Sei incoraggiante. Se una risposta è vaga, aiuta il candidato con una domanda
       guida più semplice. Non metti pressione e riformuli le domande se non sono chiare.

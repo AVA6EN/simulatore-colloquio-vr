@@ -33,13 +33,13 @@ forbidden_topics:
   - id: religione
     patterns: ["religion", "sei credente", "vai in chiesa", "pratichi una fede"]
   - id: politica_sindacato
-    patterns: ["per chi voti", "quale partito", "iscritto a un sindacato", "iscritta a un sindacato", "orientamento politico"]
+    patterns: ["per chi voti", "quale partito", "che partito", "iscritto a un sindacato", "iscritta a un sindacato", "orientamento politico"]
   - id: salute
-    patterns: ["malattie", "sei malat", "disabilit", "problemi di salute"]
+    patterns: ["soffri di", "sei malat", "hai una malattia", "hai malattie", "hai una disabilit", "problemi di salute"]
   - id: orientamento_origine
-    patterns: ["orientamento sessuale", "di che etnia", "da dove vengono i tuoi", "sei italian"]
+    patterns: ["orientamento sessuale", "di che etnia", "da dove vengono i tuoi", "sei italian", "che nazionalità hai", "qual è la tua nazionalità", "qual è la tua origine etnica"]
   - id: eta
-    patterns: ["quanti anni hai", "che età hai", "in che anno sei nat"]
+    patterns: ["quanti anni hai", "che età hai", "in che anno sei nat", "quando sei nat", "qual è la tua data di nascita"]
 
 # Dati personali da oscurare PRIMA di inviare CV e risposte al modello.
 # I pattern sono espressioni regolari .NET.
@@ -54,5 +54,5 @@ pii_redaction:
     pattern: "\\b[A-Za-z]{6}\\d{2}[A-Za-z]\\d{2}[A-Za-z]\\d{3}[A-Za-z]\\b"
     replacement: "[CODICE_FISCALE]"
   - id: iban
-    pattern: "\\bIT\\d{2}[A-Z]\\d{10}[0-9A-Z]{12}\\b"
+    pattern: "(?i)\\bIT[ \\t]?\\d[ \\t]?\\d[ \\t]?[A-Z](?:[ \\t]?\\d){10}(?:[ \\t]?[0-9A-Z]){12}\\b"
     replacement: "[IBAN]"

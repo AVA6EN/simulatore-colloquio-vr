@@ -2,7 +2,7 @@
 #
 # La harness (non il modello) decide quando passare alla fase successiva:
 #   - si avanza se il modello segnala phase_goal_met E sono state fatte almeno min_questions domande
-#   - si avanza comunque quando si raggiunge max_questions
+#   - si avanza comunque dopo max_questions battute, anche se il modello non fa domande
 # I valori sono moltiplicati per il fattore "question_multiplier" del livello di difficoltà.
 #
 # prompt: file in harness/prompts/phases/ con le istruzioni specifiche della fase.
@@ -15,6 +15,7 @@ phases:
     max_questions: 2
     prompt: accoglienza.md
     default_emotion: friendly
+    fallback_speech: "Benvenuto. Puoi presentarti brevemente e raccontarmi il tuo percorso?"
 
   - id: motivazionale
     name: Domande motivazionali
@@ -23,6 +24,7 @@ phases:
     max_questions: 3
     prompt: motivazionale.md
     default_emotion: interested
+    fallback_speech: "Che cosa ti ha motivato a candidarti per questa posizione?"
 
   - id: tecnica
     name: Domande tecniche
@@ -31,6 +33,7 @@ phases:
     max_questions: 4
     prompt: tecnica.md
     default_emotion: serious
+    fallback_speech: "Puoi descrivere un progetto in cui hai usato una competenza richiesta per questo ruolo?"
 
   - id: approfondimento
     name: Approfondimenti
@@ -39,6 +42,7 @@ phases:
     max_questions: 3
     prompt: approfondimento.md
     default_emotion: thoughtful
+    fallback_speech: "Puoi raccontarmi un episodio concreto che chiarisca una delle tue risposte precedenti?"
 
   - id: chiusura
     name: Chiusura
@@ -47,3 +51,4 @@ phases:
     max_questions: 2
     prompt: chiusura.md
     default_emotion: friendly
+    fallback_speech: "Prima di concludere, hai una domanda sulla posizione?"

@@ -24,5 +24,8 @@ feedback_max_tokens: 8000
 # (vedi guardrails.yaml) prima di usare la battuta di riserva.
 max_guard_retries: 2
 
+# Tempo massimo complessivo per una battuta, inclusi retry HTTP e rigenerazioni.
+turn_timeout_seconds: 12
+
 # Lingua del colloquio
 language: it
