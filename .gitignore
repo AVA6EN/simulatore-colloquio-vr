@@ -3,6 +3,7 @@
 *.env
 secrets.json
 harness/settings.local.yaml
+harness/config/settings.local.yaml
 
 # ===== .NET / harness C# =====
 bin/
