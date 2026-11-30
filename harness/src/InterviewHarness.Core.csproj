@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Libreria della harness, SENZA dipendenze da Unity né dall'SDK Anthropic.
+    netstandard2.1 + C# 9 = compatibile con Unity (Mono / .NET Standard 2.1).
+    La chiamata al modello passa dall'interfaccia ILlmClient.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <RootNamespace>InterviewHarness</RootNamespace>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <HarnessDirectory>$(MSBuildProjectDirectory)/../..</HarnessDirectory>
+    <UnityExportDir Condition="'$(UnityExportDir)' == ''">$(MSBuildProjectDirectory)/bin/unity/Assets</UnityExportDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="YamlDotNet" Version="16.3.0" />
+  </ItemGroup>
+
+  <Target Name="PrepareUnityAssets" DependsOnTargets="Build">
+    <ItemGroup>
+      <UnityPlugin Include="$(TargetPath);$(TargetDir)Newtonsoft.Json.dll;$(TargetDir)YamlDotNet.dll" />
+      <UnityConfig Include="$(HarnessDirectory)/config/**/*.yaml" Exclude="$(HarnessDirectory)/config/settings.local.yaml" />
+      <UnityPrompt Include="$(HarnessDirectory)/prompts/**/*.md" />
+      <UnityData Include="$(HarnessDirectory)/data/**/*.yaml" />
+      <UnityAssetLine Include="@(UnityConfig->'config/%(RecursiveDir)%(Filename)%(Extension)')" />
+      <UnityAssetLine Include="@(UnityPrompt->'prompts/%(RecursiveDir)%(Filename)%(Extension)')" />
+      <UnityAssetLine Include="@(UnityData->'data/%(RecursiveDir)%(Filename)%(Extension)')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(UnityPlugin)" DestinationFolder="$(UnityExportDir)/Plugins" />
+    <Copy SourceFiles="@(UnityConfig)" DestinationFiles="@(UnityConfig->'$(UnityExportDir)/StreamingAssets/harness/config/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SourceFiles="@(UnityPrompt)" DestinationFiles="@(UnityPrompt->'$(UnityExportDir)/StreamingAssets/harness/prompts/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SourceFiles="@(UnityData)" DestinationFiles="@(UnityData->'$(UnityExportDir)/StreamingAssets/harness/data/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SourceFiles="$(HarnessDirectory)/unity/GenAiInterview.cs;$(HarnessDirectory)/unity/link.xml"
+          DestinationFolder="$(UnityExportDir)/InterviewGenAi" />
+    <WriteLinesToFile File="$(UnityExportDir)/StreamingAssets/harness/assets.txt"
+                      Lines="@(UnityAssetLine->Replace('\', '/'))" Overwrite="true" />
+  </Target>
+
+</Project>
