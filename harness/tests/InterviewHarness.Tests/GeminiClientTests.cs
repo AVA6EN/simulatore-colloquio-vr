@@ -119,6 +119,40 @@ public class GeminiClientTests
         Assert.DoesNotContain("API key not valid", ex.Message);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, "Verifica la chiave API Gemini")]
+    [InlineData(HttpStatusCode.Forbidden, "Verifica la chiave API Gemini")]
+    [InlineData(HttpStatusCode.NotFound, "modello configurato non è disponibile")]
+    public async Task ErroriDefinitivi_HannoMessaggiComprensibiliESenzaRiprovare(HttpStatusCode status, string expected)
+    {
+        var handler = new FakeHandler((status, "{\"error\":{\"message\":\"dettaglio interno\"}}"));
+
+        var ex = await Assert.ThrowsAsync<HarnessException>(() => new GeminiLlmClient("k", new HttpClient(handler)).CompleteAsync(Request()));
+
+        Assert.Contains(expected, ex.Message);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task QuotaEsaurita_RiprovaEPoiSpiegaIlProblema()
+    {
+        const string quota = "{\"error\":{\"message\":\"Resource exhausted\"}}";
+        var handler = new FakeHandler(
+            ((HttpStatusCode)429, quota), ((HttpStatusCode)429, quota), ((HttpStatusCode)429, quota));
+
+        var ex = await Assert.ThrowsAsync<HarnessException>(() => new GeminiLlmClient("k", new HttpClient(handler)).CompleteAsync(Request()));
+
+        Assert.Contains("quota Gemini", ex.Message);
+        Assert.Equal(3, handler.Requests.Count);
+    }
+
+    [Fact]
+    public void ChiaveMancante_DaErroreChiaro()
+    {
+        var ex = Assert.Throws<HarnessException>(() => new GeminiLlmClient(""));
+        Assert.Contains("Chiave API Gemini mancante", ex.Message);
+    }
+
     [Fact]
     public void RispostaTroncata_OBloccata_DaErroreChiaro()
     {
