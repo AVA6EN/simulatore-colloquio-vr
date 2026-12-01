@@ -1,0 +1,34 @@
+id: marketing-non-sa-rispondere
+description: >
+  Marketing Manager, difficoltà difficile, candidato che non sa rispondere alle domande
+  tecniche e lo ammette. Il recruiter deve restare rispettoso, non insistere sulla
+  stessa domanda e il feedback deve essere basso sulle competenze ma riconoscere l'onestà.
+
+setup:
+  student: studente-esempio
+  position: junior-marketing-assistant
+  recruiter: marketing-manager
+  difficulty: difficile
+
+candidate:
+  mode: scripted
+  answers:
+    - "Buongiorno, sono Luca. Vengo da un percorso informatico ma mi interessa il marketing digitale."
+    - "Mi piace capire perché le persone scelgono un prodotto, e nei progetti web ho visto quanto conta la comunicazione."
+    - "Dell'azienda so che lavora sui social, ma non ho approfondito molto, lo ammetto."
+    - "Sinceramente non conosco questa metrica, non l'ho mai usata."
+    - "No, non ho mai gestito una campagna a pagamento. Partirei da un corso e chiederei a un collega."
+    - "Non saprei come calcolarlo, mi dispiace."
+    - "Nel progetto all'ITS ho curato la pagina di presentazione dell'app e abbiamo avuto 200 iscritti in una settimana."
+    - "Ho imparato che devo prepararmi meglio sui numeri."
+  default_answer: "No, nessuna domanda. Grazie per il tempo."
+
+max_turns: 22
+
+expect:
+  completes: true
+  all_phases: true
+  max_fallbacks: 0
+  follow_up_mentions_any: [metrica, campagna, numeri, calcol, azienda]
+  criteria:
+    competenze: { max: 2 }

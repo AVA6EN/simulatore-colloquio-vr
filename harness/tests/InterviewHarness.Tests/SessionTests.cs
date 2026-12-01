@@ -210,6 +210,21 @@ public class SessionTests
     }
 
     [Fact]
+    public async Task ChiaveRifiutata_IlColloquioProsegueEMostraIlMotivo()
+    {
+        var llm = new FakeLlmClient(_ =>
+            throw new HarnessException("Errore Gemini 403 (recruiter_turn): Verifica la chiave API Gemini e le autorizzazioni del progetto."));
+        var session = NewSession(llm);
+
+        var first = await session.StartAsync();
+
+        Assert.False(string.IsNullOrWhiteSpace(first.Speech));
+        Assert.True(session.Turns[0].UsedFallback);
+        Assert.Contains("Verifica la chiave API Gemini", session.Turns[0].GenerationError);
+        Assert.False(first.EndOfInterview);
+    }
+
+    [Fact]
     public async Task Timeout_AnnullaLaRichiestaEUsaLaRiserva()
     {
         var config = HarnessConfig.Load(TestData.Config.RootDir);
