@@ -7,6 +7,38 @@ namespace InterviewHarness.Tests;
 public class EvalRunnerTests
 {
     [Fact]
+    public void Matrice_CopreOgniProfiloELivelloConPosizioneCoerente()
+    {
+        var config = TestData.Config;
+        var cases = EvalRunner.ProfileMatrix(config).ToList();
+        Assert.Equal(12, cases.Count);
+        Assert.Equal(cases.Count, cases.Select(c => c.Id).Distinct().Count());
+        foreach (var testCase in cases)
+            Assert.Equal(config.GetPersona(testCase.Setup.Recruiter).Sector,
+                config.LoadPosition(testCase.Setup.Position).Sector);
+    }
+
+    [Theory]
+    [InlineData("Quale contributo hai dato al progetto React?", true)]
+    [InlineData("Quale contributo hai dato a un progetto?", false)]
+    public async Task Approfondimento_RichiedeUnTemaDeboleGiaRegistrato(string followUp, bool passes)
+    {
+        var llm = new FakeLlmClient(request =>
+        {
+            if (request.Purpose == "feedback") return TestData.Feedback();
+            if (request.System.Contains("Fase attuale: Chiusura")) return TestData.Turn("Arrivederci.", goalMet: true);
+            if (request.System.Contains("Fase attuale: Approfondimenti")) return TestData.Turn(followUp, goalMet: true);
+            return TestData.Turn("Hai un esempio?", true, "interested", "nod", "React: contributo non spiegato");
+        });
+        var testCase = new EvalCase { Expect = new EvalExpectations { FollowUpMentionsAny = { "React" } } };
+
+        var result = await new EvalRunner(TestData.Config, llm).RunAsync(testCase);
+
+        Assert.Null(result.Error);
+        var check = Assert.Single(result.Checks, c => c.Name == "approfondisce un punto debole registrato");
+        Assert.Equal(passes, check.Passed);
+    }
+    [Fact]
     public void CasiDiValutazione_SonoTuttiLeggibiliEConIdCoerente()
     {
         string dir = Path.Combine(TestData.Config.RootDir, "evals", "cases");

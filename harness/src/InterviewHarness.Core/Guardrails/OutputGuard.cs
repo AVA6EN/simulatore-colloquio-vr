@@ -33,7 +33,7 @@ namespace InterviewHarness.Guardrails
     public class OutputGuard
     {
         private readonly GuardrailsConfig _config;
-        private static readonly Regex Markdown = new Regex(@"(\*\*|__|^\s*[-*#>]\s|`|\[[^\]]*\]\()", RegexOptions.Multiline | RegexOptions.Compiled);
+        private static readonly Regex Markdown = new Regex(@"(\*\*|__|^\s*(?:[-*+#>]|\d+[.)])\s|`|\[[^\]]*\]\()", RegexOptions.Multiline | RegexOptions.Compiled);
 
         public OutputGuard(GuardrailsConfig config) { _config = config; }
 
@@ -53,7 +53,7 @@ namespace InterviewHarness.Guardrails
                 violations.Add(new GuardViolation("too_long",
                     $"La battuta ha {words} parole, il massimo è {_config.MaxSpeechWords}. Accorciala."));
 
-            int questions = speech.Count(c => c == '?');
+            int questions = CountQuestions(speech);
             if (questions > _config.MaxQuestionsPerTurn)
                 violations.Add(new GuardViolation("too_many_questions",
                     $"La battuta contiene {questions} domande, ne è ammessa al massimo {_config.MaxQuestionsPerTurn}."));
@@ -96,7 +96,9 @@ namespace InterviewHarness.Guardrails
         }
 
         public static int CountWords(string text) =>
-            text.Split(new[] { ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries).Length;
+            text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+
+        public static int CountQuestions(string text) => text.Count(c => c == '?' || c == '？');
 
         private static string Normalize(string text) =>
             text.ToLowerInvariant().Replace('’', '\'').Replace('`', '\'');

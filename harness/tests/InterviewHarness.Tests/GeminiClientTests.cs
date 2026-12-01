@@ -111,11 +111,12 @@ public class GeminiClientTests
     }
 
     [Fact]
-    public async Task ErroreDefinitivo_RiportaIlMessaggioDiGemini()
+    public async Task ChiaveNonValida_DaErroreChiaroSenzaRipetereIlCorpoDellaRisposta()
     {
         var handler = new FakeHandler((HttpStatusCode.BadRequest, "{\"error\":{\"message\":\"API key not valid\"}}"));
         var ex = await Assert.ThrowsAsync<HarnessException>(() => new GeminiLlmClient("k", new HttpClient(handler)).CompleteAsync(Request()));
-        Assert.Contains("API key not valid", ex.Message);
+        Assert.Contains("Chiave API Gemini non valida", ex.Message);
+        Assert.DoesNotContain("API key not valid", ex.Message);
     }
 
     [Fact]

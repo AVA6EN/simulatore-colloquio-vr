@@ -1,6 +1,6 @@
 # Formato di scambio Harness ⇄ Unity
 
-> **Stato: BOZZA v0.1 — da approvare insieme al team AR/VR.**
+> **Versione 0.2 implementata lato GEN AI. Approvazione congiunta in attesa.**
 > Ogni modifica a questo file va fatta con una pull request revisionata da almeno
 > un membro GEN AI e uno AR/VR, e fa salire il campo `version`.
 
@@ -23,7 +23,7 @@ Inviato una volta, quando lo studente avvia il colloquio dal menu.
 
 ```json
 {
-  "version": "0.1",
+  "version": "0.2",
   "type": "session_start",
   "student_profile_id": "studente-esempio",
   "position_id": "junior-developer",
@@ -33,6 +33,13 @@ Inviato una volta, quando lo studente avvia il colloquio dal menu.
 ```
 
 Gli id fanno riferimento ai file in `harness/data/` e `harness/config/`.
+In alternativa a `student_profile_id`, la versione 0.2 accetta un profilo dal menu
+come `"student_profile": {"first_name":"Luca","course":"ITS","cv":"Testo del CV"}`.
+Inviare uno solo dei due campi. Il CV deve contenere da 1 a 12.000 caratteri dopo
+la rimozione degli spazi ai bordi. La harness oscura i recapiti prima di inviare il contesto a Gemini.
+
+La libreria supporta anche la versione 0.1 con profili salvati. Tutti i messaggi di
+una sessione usano la versione dichiarata in `session_start`.
 
 ## 2. `CandidateTurn` — Unity → Harness
 
@@ -40,7 +47,7 @@ La risposta dello studente, già trasformata in testo.
 
 ```json
 {
-  "version": "0.1",
+  "version": "0.2",
   "type": "candidate_turn",
   "text": "Buongiorno, mi chiamo Luca e ho appena finito il corso ITS...",
   "silence_seconds": 1.4
@@ -58,7 +65,7 @@ Una battuta del recruiter.
 
 ```json
 {
-  "version": "0.1",
+  "version": "0.2",
   "type": "recruiter_turn",
   "turn_id": 3,
   "phase": "motivazionale",
@@ -86,7 +93,7 @@ Inviato dopo l'ultima battuta di chiusura. Contiene il feedback scritto da mostr
 
 ```json
 {
-  "version": "0.1",
+  "version": "0.2",
   "type": "interview_end",
   "feedback": {
     "overall_score": 3.6,
@@ -156,10 +163,23 @@ Questi stati non arrivano dalla harness: li decide Unity in base al flusso.
 
 ---
 
-## 6. Punti aperti da decidere insieme
+## 6. Integrazione e responsabilità
 
-- [ ] **Voce (TTS)**: quale servizio sintetizza `speech`? Da chi è gestito (Unity)?
-- [ ] **Riconoscimento vocale (STT)** dello studente o solo input da tastiera?
-- [ ] **Tempi**: la risposta del modello (Gemini) impiega qualche secondo — l'avatar usa lo stato `waiting`.
-- [ ] **Come la libreria C# della harness entra in Unity** (DLL in `Assets/Plugins` o sorgenti).
-- [ ] Servono altre emozioni/gesti? Aggiungerli qui **prima** di usarli.
+- La libreria GEN AI fornisce `InterviewController`, le tre DLL e i dati versionati
+  per `StreamingAssets`. Il componente `GenAiInterview.cs` inizializza il client e su Android
+  legge il manifesto tramite `UnityWebRequest`. La procedura è descritta in
+  [Uso da Unity](../harness/README.md#uso-da-unity).
+- L'input di base è testo, compreso quello proveniente da eventuale trascrizione vocale.
+  Unity invia `candidate_turn` con la pausa misurata, se disponibile.
+- Unity mostra lo stato `waiting` mentre aspetta `StartAsync` o `RespondAsync`, poi
+  pronuncia `speech` e applica `emotion`, `gesture` e `intensity`.
+  Il limite predefinito per la battuta è 12 secondi, incluse rigenerazioni e nuovi tentativi.
+  Se la harness restituisce una battuta di riserva, l'intervista può continuare.
+- Dopo il parlato dell'ultima battuta, Unity chiama `EndAsync` e mostra l'attesa del
+  feedback. Se la generazione fallisce, il controller conserva la trascrizione e permette
+  di ripetere `EndAsync`.
+
+Per chiudere SCRUM-64, GEN AI e AR/VR devono approvare il formato nella stessa PR,
+confermare TTS e lip sync in italiano ed eventuale STT, e assegnare un responsabile AR/VR
+a ogni emozione e gesto. La libreria consegna `speech` e i metadati, mentre Unity
+gestisce audio, animazioni e interfaccia.

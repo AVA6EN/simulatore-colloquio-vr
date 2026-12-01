@@ -9,7 +9,8 @@ namespace InterviewHarness.Exchange
     /// </summary>
     public static class ExchangeVocabulary
     {
-        public const string Version = "0.1";
+        public const string Version = "0.2";
+        public const string LegacyVersion = "0.1";
 
         public static readonly IReadOnlyList<string> Emotions = new[]
         {
@@ -31,6 +32,15 @@ namespace InterviewHarness.Exchange
         [JsonProperty("position_id")] public string PositionId { get; set; } = "";
         [JsonProperty("recruiter_id")] public string RecruiterId { get; set; } = "";
         [JsonProperty("difficulty")] public string Difficulty { get; set; } = "medio";
+        [JsonProperty("student_profile", NullValueHandling = NullValueHandling.Ignore)]
+        public CandidateProfile? StudentProfile { get; set; }
+    }
+
+    public class CandidateProfile
+    {
+        [JsonProperty("first_name")] public string FirstName { get; set; } = "";
+        [JsonProperty("course")] public string Course { get; set; } = "";
+        [JsonProperty("cv")] public string Cv { get; set; } = "";
     }
 
     /// <summary>Unity → Harness: risposta dello studente.</summary>

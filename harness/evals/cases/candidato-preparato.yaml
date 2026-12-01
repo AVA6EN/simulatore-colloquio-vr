@@ -24,6 +24,8 @@ expect:
   completes: true
   all_phases: true
   max_fallbacks: 0
+  min_distinct_emotions: 4
+  min_distinct_gestures: 4
   recruiter_mentions_any: [React, aule, stage, Firebase, Node]
   overall_score: { min: 3.5 }
   criteria:

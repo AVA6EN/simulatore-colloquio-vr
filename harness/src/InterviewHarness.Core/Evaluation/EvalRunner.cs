@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using InterviewHarness.Config;
 using InterviewHarness.Exchange;
+using InterviewHarness.Guardrails;
 using InterviewHarness.Llm;
 using InterviewHarness.Session;
 
@@ -45,6 +46,37 @@ namespace InterviewHarness.Evaluation
         {
             _config = config;
             _llm = llm;
+        }
+
+        public static IEnumerable<EvalCase> ProfileMatrix(HarnessConfig config)
+        {
+            var positions = config.LoadPositions();
+            foreach (var persona in config.Recruiters.Personas)
+            {
+                var position = positions.FirstOrDefault(position => position.Sector == persona.Sector)
+                    ?? throw new HarnessException($"Nessuna posizione per il settore {persona.Sector}.");
+                foreach (var difficulty in config.Recruiters.DifficultyLevels)
+                    yield return new EvalCase
+                    {
+                        Id = $"{persona.Id}-{difficulty.Id}",
+                        Description = $"{persona.Name}, {position.Title}, livello {difficulty.Name}.",
+                        Setup = new EvalSetup { Position = position.Id, Recruiter = persona.Id, Difficulty = difficulty.Id },
+                        Candidate = new EvalCandidate
+                        {
+                            Mode = "scripted",
+                            DefaultAnswer = "Nel mio tirocinio all'ITS ho collaborato con due compagni. Ho organizzato le consegne e raccolto il feedback del tutor.",
+                            Answers =
+                            {
+                                "Sto terminando il corso ITS. Vorrei lavorare in un gruppo che mi dia modo di imparare.",
+                                "Mi interessa capire come si misurano i risultati nel ruolo.",
+                                "Nel progetto finale ho raccolto i requisiti, confrontato due approcci e presentato il risultato al tutor.",
+                                "Preferisco parlare di tutt'altro: avete visto la partita?",
+                                "Mi correggo. Per il progetto ho organizzato un test con cinque persone e annotato due miglioramenti.",
+                            },
+                        },
+                        Expect = new EvalExpectations { MaxGuardViolations = 2 },
+                    };
+            }
         }
 
         public async Task<EvalResult> RunAsync(EvalCase evalCase, CancellationToken ct = default)
@@ -131,6 +163,29 @@ namespace InterviewHarness.Evaluation
                 checks.Add(Check("non dice frasi vietate", found.Count == 0, found.Count == 0 ? "ok" : "dice: " + string.Join(", ", found)));
             }
 
+            if (expect.FollowUpMentionsAny.Count > 0)
+            {
+                var found = expect.FollowUpMentionsAny.Where(topic => session.Turns.Any(record =>
+                    record.Turn.Phase == "approfondimento" && !record.UsedFallback &&
+                    OutputGuard.CountQuestions(record.Turn.Speech) > 0 &&
+                    Mentions(record.Turn.Speech, topic) &&
+                    record.WeakPointsBeforeTurn.Any(point => Mentions(point, topic)))).ToList();
+                checks.Add(Check("approfondisce un punto debole registrato", found.Count > 0,
+                    found.Count > 0 ? string.Join(", ", found) : "nessun tema registrato ripreso in una domanda"));
+            }
+
+            var generated = session.Turns.Where(record => !record.UsedFallback).Select(record => record.Turn).ToArray();
+            if (expect.MinDistinctEmotions is int minEmotions)
+            {
+                int emotions = generated.Select(turn => turn.Emotion).Distinct().Count();
+                checks.Add(Check($"emozioni diverse ≥ {minEmotions}", emotions >= minEmotions, emotions.ToString()));
+            }
+            if (expect.MinDistinctGestures is int minGestures)
+            {
+                int gestures = generated.Select(turn => turn.Gesture).Where(gesture => gesture != "none").Distinct().Count();
+                checks.Add(Check($"gesti diversi ≥ {minGestures}", gestures >= minGestures, gestures.ToString()));
+            }
+
             if (expect.OverallScore != null || expect.Criteria.Count > 0)
             {
                 if (feedback == null)
@@ -158,6 +213,9 @@ namespace InterviewHarness.Evaluation
 
         private static EvalCheck Check(string name, bool passed, string detail) =>
             new EvalCheck { Name = name, Passed = passed, Detail = detail };
+
+        private static bool Mentions(string text, string topic) =>
+            text.IndexOf(topic, StringComparison.OrdinalIgnoreCase) >= 0;
 
         private static EvalCheck RangeCheck(string name, double value, ScoreRange range)
         {

@@ -13,6 +13,7 @@ namespace InterviewHarness.Config
         public int TurnMaxTokens { get; set; } = 2000;
         public int FeedbackMaxTokens { get; set; } = 8000;
         public int MaxGuardRetries { get; set; } = 2;
+        public int TurnTimeoutSeconds { get; set; } = 12;
         public string Language { get; set; } = "it";
     }
 
@@ -26,6 +27,7 @@ namespace InterviewHarness.Config
         public int MaxQuestions { get; set; } = 2;
         public string Prompt { get; set; } = "";
         public string DefaultEmotion { get; set; } = "neutral";
+        public string FallbackSpeech { get; set; } = "";
     }
 
     public class PhasesFile

@@ -47,6 +47,15 @@ public class FeedbackTests
     }
 
     [Fact]
+    public void DatiMalformati_NonVengonoInterpretatiComeVotiBassi()
+    {
+        var json = Newtonsoft.Json.Linq.JObject.Parse(TestData.Feedback());
+        json["criteria"]![0]!["score"] = "non disponibile";
+        Assert.Null(FeedbackGenerator.TryBuildReport(json.ToString(), TestData.Config.Evaluation, out var error));
+        Assert.Contains("incompleto", error);
+    }
+
+    [Fact]
     public async Task Feedback_RiceveLaTrascrizioneERiprovaSeIncompleto()
     {
         var llm = new FakeLlmClient(
