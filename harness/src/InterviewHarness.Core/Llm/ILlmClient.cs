@@ -27,6 +27,11 @@ namespace InterviewHarness.Llm
         public string Effort { get; set; } = "low";
         /// <summary>JSON Schema (come stringa JSON) che la risposta deve rispettare, o null per testo libero.</summary>
         public string? JsonSchema { get; set; }
+        /// <summary>
+        /// Tentativi aggiuntivi su errori temporanei (429, 5xx). Le battute restano a 2 per non
+        /// superare turn_timeout_seconds; il feedback finale, che non è in tempo reale, ne usa di più.
+        /// </summary>
+        public int MaxRetries { get; set; } = 2;
     }
 
     public class LlmResponse

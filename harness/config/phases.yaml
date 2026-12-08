@@ -41,6 +41,9 @@ phases:
     min_questions: 1
     max_questions: 3
     prompt: approfondimento.md
+    # La harness sceglie il punto debole da riprendere a ogni domanda (dal più recente):
+    # nelle prove reali il modello, lasciato libero, ripiegava su domande generiche.
+    focus_weak_points: true
     default_emotion: thoughtful
     fallback_speech: "Puoi raccontarmi un episodio concreto che chiarisca una delle tue risposte precedenti?"
 

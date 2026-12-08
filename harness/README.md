@@ -83,6 +83,18 @@ dotnet run --project harness/cli -- eval --matrix
 `harness/.env` (già escluso da git) con la riga `GEMINI_API_KEY=...`. La chiave si crea su
 Google AI Studio. **Non committare mai la chiave.**
 
+Con il livello gratuito di AI Studio (limiti verificati l'8/12/2026) `gemini-3.8-flash` concede
+5 richieste al minuto e 20 al giorno: non basta nemmeno per un colloquio completo. Per le prove
+crea `harness/config/settings.local.yaml` (escluso da git) con:
+
+```yaml
+model: gemini-3.5-flash-lite   # 15 richieste al minuto, 500 al giorno
+turn_timeout_seconds: 60       # sul gratuito una battuta richiede spesso più di 12 secondi
+```
+
+Una tornata completa di `eval` (6 casi) usa circa 180 richieste. Sul gratuito Google risponde
+spesso 503 ("high demand"): la harness riprova da sola, rispettando i tempi di attesa indicati da Gemini.
+
 ## Test
 
 - **Test unitari** (`tests/`): usano un modello finto, sono gratuiti e verificano la logica

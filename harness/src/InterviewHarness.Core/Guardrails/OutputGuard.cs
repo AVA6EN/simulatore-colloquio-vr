@@ -100,6 +100,21 @@ namespace InterviewHarness.Guardrails
 
         public static int CountQuestions(string text) => text.Count(c => c == '?' || c == '？');
 
+        private static readonly string[] ClosingMarkers =
+        {
+            "arrivederci", "buona giornata", "buona serata", "buon proseguimento", "a presto",
+            "si conclude qui", "colloquio è terminato", "colloquio è concluso", "giunto al termine",
+            "ti faremo sapere", "riceverai a breve", "riscontro scritto",
+            "abbiamo concluso", "concludiamo qui", "non ti trattengo",
+        };
+
+        /// <summary>La battuta congeda il candidato o dichiara finito il colloquio.</summary>
+        public static bool LooksLikeClosing(string text)
+        {
+            string normalized = Normalize(text);
+            return ClosingMarkers.Any(marker => normalized.Contains(marker));
+        }
+
         private static string Normalize(string text) =>
             text.ToLowerInvariant().Replace('’', '\'').Replace('`', '\'');
     }

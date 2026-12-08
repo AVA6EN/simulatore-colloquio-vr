@@ -147,6 +147,53 @@ public class GeminiClientTests
     }
 
     [Fact]
+    public void AttesaPrimaDiRiprovare_RispettaIlRetryDelayDiGemini()
+    {
+        const string limiteAlMinuto = "{\"error\":{\"code\":429,\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[" +
+            "{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\"}," +
+            "{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"7.25s\"}]}}";
+
+        Assert.Equal(TimeSpan.FromSeconds(7.3), GeminiLlmClient.RetryDelay(limiteAlMinuto, attempt: 0));
+        Assert.Equal(TimeSpan.FromSeconds(2), GeminiLlmClient.RetryDelay("{\"error\":{\"message\":\"overloaded\"}}", attempt: 0));
+        Assert.Equal(TimeSpan.FromSeconds(4), GeminiLlmClient.RetryDelay("non json", attempt: 1));
+        Assert.Equal(TimeSpan.FromSeconds(60), GeminiLlmClient.RetryDelay(limiteAlMinuto.Replace("7.25s", "3600s"), attempt: 0));
+    }
+
+    private sealed class HangingHandler : HttpMessageHandler
+    {
+        public int Calls;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Calls++;
+            await Task.Delay(Timeout.Infinite, ct);
+            throw new InvalidOperationException();
+        }
+    }
+
+    [Fact]
+    public async Task TimeoutDelClientHttp_DiventaErroreLeggibileDopoITentativi()
+    {
+        // Nelle eval reali un timeout di 90 s faceva terminare l'intero programma con un'eccezione grezza.
+        var handler = new HangingHandler();
+        var client = new GeminiLlmClient("k", new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(50) });
+        var request = Request();
+        request.MaxRetries = 0;
+
+        var ex = await Assert.ThrowsAsync<HarnessException>(() => client.CompleteAsync(request));
+
+        Assert.Contains("non ha risposto", ex.Message);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task AnnullamentoDelChiamante_NonVieneTrasformatoInErrore()
+    {
+        var client = new GeminiLlmClient("k", new HttpClient(new HangingHandler()));
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.CompleteAsync(Request(), cts.Token));
+    }
+
+    [Fact]
     public void ChiaveMancante_DaErroreChiaro()
     {
         var ex = Assert.Throws<HarnessException>(() => new GeminiLlmClient(""));

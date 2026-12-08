@@ -48,6 +48,7 @@ namespace InterviewHarness.Evaluation
                 Messages = messages,
                 MaxTokens = 1000,
                 Effort = "low",
+                MaxRetries = 4,
             }, ct).ConfigureAwait(false);
 
             InputTokens += response.InputTokens;

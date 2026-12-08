@@ -22,7 +22,8 @@ candidate:
     - "Le props passano dati dal padre al figlio, lo state è interno al componente."
     - "Non saprei, non mi è mai capitato."
     - "Va bene, grazie."
-  default_answer: "No, nessuna domanda. Grazie."
+  # Usata quando le risposte scritte finiscono: neutra, così non suggerisce al recruiter di chiudere.
+  default_answer: "Non ho altro da aggiungere su questo."
 
 max_turns: 20
 
