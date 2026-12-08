@@ -64,6 +64,7 @@ namespace InterviewHarness.Session
 
         private int _phaseIndex;
         private int _turnsInPhase;
+        private readonly HashSet<string> _focusedWeakPoints = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private int _questionsInPhase;
         private bool _lastGoalMet;
         private bool _started;
@@ -195,6 +196,11 @@ namespace InterviewHarness.Session
             string system = _prompts.BuildRecruiterSystem(Setup, _redactedProfile,
                 new PhaseState { PhaseIndex = _phaseIndex, QuestionsAsked = _questionsInPhase, MinQuestions = min, MaxQuestions = max },
                 _weakPoints);
+            string? focus = FocusWeakPoint(phase);
+            if (focus != null)
+                system += "\n\n# Punto da riprendere in questa battuta\n\n" + focus +
+                          "\n\nRiprendilo nominando l'argomento con parole sue e chiedi un esempio concreto " +
+                          "(situazione, azione, risultato) o, se ha detto di non saperlo, come colmerebbe la lacuna.";
             if (forcedFinal)
                 system += "\n\n# Nota\n\nQuesta è la tua ULTIMA battuta: ringrazia il candidato, spiega che riceverà un riscontro scritto " +
                           "e congedalo con «arrivederci». Non fare domande. Imposta `phase_goal_met` a true.";
@@ -218,7 +224,7 @@ namespace InterviewHarness.Session
                     messages.Add(new LlmMessage(LlmRole.User,
                         "[Nota per il recruiter, non detta dal candidato: la battuta precedente non rispetta le regole. " +
                         string.Join(" ", violations.Select(v => v.Message)) +
-                        " Riscrivi la battuta rispondendo all'ultimo intervento del candidato.]"));
+                        " Riscrivi la battuta rispondendo all'ultimo intervento del candidato, senza scusarti e senza riferimenti a questa nota.]"));
                 }
 
                 LlmResponse response;
@@ -269,6 +275,12 @@ namespace InterviewHarness.Session
                     violations = _guard.Check(parsed);
                     if (forcedFinal && !IsFarewell(parsed))
                         violations.Add(new GuardViolation("missing_conclusion", "Chiudi il colloquio con un congedo, senza domande."));
+                    // Visto nelle eval reali: se il candidato dice "nessuna domanda, grazie" a metà colloquio,
+                    // il recruiter si congeda in anticipo. Solo la fase di chiusura può salutare.
+                    if (!IsLastPhase && OutputGuard.LooksLikeClosing(parsed.Speech))
+                        violations.Add(new GuardViolation("premature_closing",
+                            $"Siamo ancora nella fase \"{phase.Name}\": non congedarti e non dire che il colloquio è finito. " +
+                            "Reagisci brevemente e fai la domanda successiva."));
                 }
 
                 record.Violations.AddRange(violations.Select(v => v.Code));
@@ -283,7 +295,7 @@ namespace InterviewHarness.Session
                 accepted = new RecruiterModelOutput
                 {
                     Speech = forcedFinal ? ClosingFallbackSpeech :
-                        string.IsNullOrWhiteSpace(phase.FallbackSpeech) ? _config.Guardrails.FallbackSpeech : phase.FallbackSpeech,
+                        FallbackFor(phase),
                     Emotion = phase.DefaultEmotion,
                     Gesture = forcedFinal ? "wave" : "nod",
                     Intensity = 0.4,
@@ -334,6 +346,30 @@ namespace InterviewHarness.Session
                 _weakPoints.Add(redacted);
             }
             while (_weakPoints.Count > MaxWeakPoints) _weakPoints.RemoveAt(0);
+        }
+
+        /// <summary>
+        /// Punto debole da riprendere nella prossima battuta di una fase con focus_weak_points:
+        /// il più recente non ancora usato (le ultime fasi sono le più legate alla posizione).
+        /// </summary>
+        private string? FocusWeakPoint(PhaseConfig phase)
+        {
+            if (!phase.FocusWeakPoints) return null;
+            string? point = _weakPoints.LastOrDefault(w => !_focusedWeakPoints.Contains(w));
+            if (point != null) _focusedWeakPoints.Add(point);
+            return point;
+        }
+
+        /// <summary>
+        /// Battuta di riserva della fase; se l'ultima battuta era già quella, usa la riserva generica
+        /// per non far ripetere all'avatar la stessa frase due volte di fila.
+        /// </summary>
+        private string FallbackFor(PhaseConfig phase)
+        {
+            string speech = string.IsNullOrWhiteSpace(phase.FallbackSpeech) ? _config.Guardrails.FallbackSpeech : phase.FallbackSpeech;
+            if (_turns.Count > 0 && string.Equals(_turns[_turns.Count - 1].Turn.Speech, speech, StringComparison.Ordinal))
+                speech = _config.Guardrails.FallbackSpeech;
+            return speech;
         }
 
         private static bool IsFarewell(RecruiterModelOutput output)

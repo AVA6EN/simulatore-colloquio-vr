@@ -59,6 +59,7 @@ namespace InterviewHarness.Feedback
                         MaxTokens = _config.Settings.FeedbackMaxTokens,
                         Effort = _config.Settings.FeedbackEffort,
                         JsonSchema = schema,
+                        MaxRetries = 5,
                     }, ct).ConfigureAwait(false);
                 }
                 catch (HttpRequestException ex)

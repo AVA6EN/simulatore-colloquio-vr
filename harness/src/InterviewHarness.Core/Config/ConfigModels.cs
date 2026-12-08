@@ -27,6 +27,11 @@ namespace InterviewHarness.Config
         public string Prompt { get; set; } = "";
         public string DefaultEmotion { get; set; } = "neutral";
         public string FallbackSpeech { get; set; } = "";
+        /// <summary>
+        /// Se true, la harness indica a ogni battuta quale punto debole riprendere
+        /// (dal più recente), invece di lasciare la scelta al modello.
+        /// </summary>
+        public bool FocusWeakPoints { get; set; }
     }
 
     public class PhasesFile

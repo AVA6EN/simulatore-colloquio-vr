@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -19,7 +20,7 @@ namespace InterviewHarness.Llm
     {
         public const string DefaultBaseUrl = "https://generativelanguage.googleapis.com/v1beta";
 
-        private const int MaxRetries = 2;
+        private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(60);
 
         private readonly HttpClient _http;
         private readonly bool _ownsHttp;
@@ -49,15 +50,32 @@ namespace InterviewHarness.Llm
                     message.Headers.Add("x-goog-api-key", _apiKey);
                     message.Content = new StringContent(body, Encoding.UTF8, "application/json");
 
-                    using (var response = await _http.SendAsync(message, cancellationToken).ConfigureAwait(false))
+                    HttpResponseMessage sent;
+                    try
+                    {
+                        sent = await _http.SendAsync(message, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        // Scaduto il timeout dell'HttpClient (non un annullamento del chiamante):
+                        // si riprova come per un 503 e poi si dà un errore leggibile, senza eccezioni grezze.
+                        if (attempt < request.MaxRetries)
+                        {
+                            await Task.Delay(RetryDelay("", attempt), cancellationToken).ConfigureAwait(false);
+                            continue;
+                        }
+                        throw new HarnessException($"Gemini non ha risposto entro {_http.Timeout.TotalSeconds:0} secondi ({request.Purpose}).");
+                    }
+
+                    using (var response = sent)
                     {
                         string text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                         if (response.IsSuccessStatusCode)
                             return ParseResponse(text, request.Purpose);
 
-                        if (IsRetryable(response.StatusCode) && attempt < MaxRetries)
+                        if (IsRetryable(response.StatusCode) && attempt < request.MaxRetries)
                         {
-                            await Task.Delay(TimeSpan.FromSeconds(Math.Pow(2, attempt + 1)), cancellationToken).ConfigureAwait(false);
+                            await Task.Delay(RetryDelay(text, attempt), cancellationToken).ConfigureAwait(false);
                             continue;
                         }
                         throw new HarnessException($"Errore Gemini {(int)response.StatusCode} ({request.Purpose}): {ErrorMessage(response.StatusCode, text)}");
@@ -144,6 +162,32 @@ namespace InterviewHarness.Llm
                 case "max": return "XHIGH";
                 default: throw new HarnessException($"Valore di effort non valido: '{effort}'");
             }
+        }
+
+        /// <summary>
+        /// Attesa prima di riprovare: 2 s, 4 s… oppure, se più lunga, quella indicata da Gemini
+        /// in error.details[].retryDelay (es. "3.8s" quando si supera il limite al minuto).
+        /// Limitata a MaxRetryDelay; dentro una battuta comanda comunque turn_timeout_seconds.
+        /// </summary>
+        public static TimeSpan RetryDelay(string errorBody, int attempt)
+        {
+            var delay = TimeSpan.FromSeconds(Math.Pow(2, attempt + 1));
+            try
+            {
+                var details = JObject.Parse(errorBody)["error"]?["details"] as JArray;
+                string? hint = details?.OfType<JObject>().Select(d => (string?)d["retryDelay"]).FirstOrDefault(s => !string.IsNullOrEmpty(s));
+                if (hint != null && hint.EndsWith("s", StringComparison.Ordinal) &&
+                    double.TryParse(hint.Substring(0, hint.Length - 1), NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds))
+                {
+                    var suggested = TimeSpan.FromSeconds(Math.Ceiling(seconds * 10) / 10);
+                    if (suggested > delay) delay = suggested;
+                }
+            }
+            catch (JsonException)
+            {
+                // Corpo dell'errore non JSON: resta il backoff standard.
+            }
+            return delay > MaxRetryDelay ? MaxRetryDelay : delay;
         }
 
         private static bool IsRetryable(HttpStatusCode code) =>

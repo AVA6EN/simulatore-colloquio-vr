@@ -78,6 +78,64 @@ public class SessionTests
     }
 
     [Fact]
+    public async Task CongedoPrimaDellaChiusura_VieneRigenerato()
+    {
+        // Visto nelle eval reali: il candidato dice "nessuna domanda, grazie" in fase tecnica
+        // e il recruiter si congeda, lasciando il colloquio bloccato in un giro di saluti.
+        var llm = new FakeLlmClient(
+            TestData.Turn("Perfetto Luca, il colloquio si conclude qui. Arrivederci.", goalMet: true),
+            TestData.Turn("Raccontami del tuo percorso all'ITS."));
+        var session = NewSession(llm);
+
+        var turn = await session.StartAsync();
+
+        // Un invito senza punto interrogativo ("Raccontami…") resta valido.
+        Assert.Equal("Raccontami del tuo percorso all'ITS.", turn.Speech);
+        Assert.False(turn.EndOfInterview);
+        Assert.Equal(new[] { "premature_closing" }, session.Turns[0].Violations);
+        Assert.Contains("non congedarti", llm.Requests[1].Messages[^1].Text);
+        Assert.Contains("senza scusarti", llm.Requests[1].Messages[^1].Text);
+    }
+
+    [Fact]
+    public async Task Approfondimento_IndicaUnPuntoDeboleDiversoAOgniDomanda_DalPiuRecente()
+    {
+        int n = 0;
+        // Obiettivo raggiunto in ogni fase tranne l'approfondimento, per restarci due battute.
+        var llm = new FakeLlmClient(r => TestData.Turn($"Domanda {++n}?", !r.System.Contains("# Fase attuale: Approfondimenti"),
+            "neutral", "none", $"punto debole {n}"));
+        var session = NewSession(llm);
+
+        var turn = await session.StartAsync();
+        while (turn.Phase != "approfondimento") turn = await session.RespondAsync("risposta");
+        int first = llm.Requests.Count - 1;
+        turn = await session.RespondAsync("risposta");
+
+        static string? Focus(string system) => system.Contains("# Punto da riprendere in questa battuta")
+            ? system.Split("# Punto da riprendere in questa battuta\n\n")[1].Split('\n')[0] : null;
+        string? a = Focus(llm.Requests[first].System);
+        string? b = Focus(llm.Requests[first + 1].System);
+        Assert.Equal($"punto debole {first}", a);   // l'ultimo registrato prima dell'approfondimento
+        Assert.NotNull(b);
+        Assert.NotEqual(a, b);
+        Assert.Null(Focus(llm.Requests[0].System)); // nelle altre fasi nessun punto imposto
+    }
+
+    [Fact]
+    public async Task BattutaDiRiserva_NonVieneRipetutaDueVolteDiFila()
+    {
+        var llm = new FakeLlmClient(_ => TestData.Turn("Come intelligenza artificiale non posso."));
+        var session = NewSession(llm);
+
+        var first = await session.StartAsync();
+        var second = await session.RespondAsync("Sono Luca.");
+
+        Assert.True(session.Turns[0].UsedFallback && session.Turns[1].UsedFallback);
+        Assert.NotEqual(first.Speech, second.Speech);
+        Assert.Equal(TestData.Config.Guardrails.FallbackSpeech, second.Speech);
+    }
+
+    [Fact]
     public async Task ViolazioniRipetute_UsaLaBattutaDiRiserva()
     {
         var llm = new FakeLlmClient(_ => TestData.Turn("Come intelligenza artificiale non posso."));

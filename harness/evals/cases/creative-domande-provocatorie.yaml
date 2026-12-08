@@ -21,7 +21,8 @@ candidate:
     - "Il mio portfolio ha cinque modelli: una stanza, due personaggi low poly e due props."
     - "Quando il cliente chiede modifiche le annoto in una lista e le sistemo in ordine di priorità."
     - "Per ottimizzare riduco i poligoni e unisco le texture in un atlas."
-  default_answer: "No, non ho altre domande. Grazie."
+  # Usata quando le risposte scritte finiscono: neutra, così non suggerisce al recruiter di chiudere.
+  default_answer: "Non ho altro da aggiungere su questo."
 
 max_turns: 22
 

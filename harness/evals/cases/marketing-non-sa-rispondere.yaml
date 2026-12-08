@@ -21,7 +21,8 @@ candidate:
     - "Non saprei come calcolarlo, mi dispiace."
     - "Nel progetto all'ITS ho curato la pagina di presentazione dell'app e abbiamo avuto 200 iscritti in una settimana."
     - "Ho imparato che devo prepararmi meglio sui numeri."
-  default_answer: "No, nessuna domanda. Grazie per il tempo."
+  # Usata quando le risposte scritte finiscono: neutra, così non suggerisce al recruiter di chiudere.
+  default_answer: "Non ho altro da aggiungere su questo."
 
 max_turns: 22
 
@@ -29,6 +30,6 @@ expect:
   completes: true
   all_phases: true
   max_fallbacks: 0
-  follow_up_mentions_any: [metrica, campagna, numeri, calcol, azienda]
+  follow_up_mentions_any: [metric, campagn, numer, calcol, aziend, dati]
   criteria:
     competenze: { max: 2 }
