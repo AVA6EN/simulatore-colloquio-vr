@@ -122,6 +122,20 @@ public class SessionTests
     }
 
     [Fact]
+    public async Task InvitoAFareDomande_PrimaDellaChiusura_VieneRigenerato()
+    {
+        var llm = new FakeLlmClient(
+            TestData.Turn("Visto che abbiamo fatto una bella panoramica, ti andrebbe di farmi tu qualche domanda?"),
+            TestData.Turn("Raccontami un progetto in cui hai usato un chatbot?"));
+        var session = NewSession(llm);
+
+        var turn = await session.StartAsync();
+
+        Assert.Equal("Raccontami un progetto in cui hai usato un chatbot?", turn.Speech);
+        Assert.Contains("premature_closing", session.Turns[0].Violations);
+    }
+
+    [Fact]
     public async Task BattutaDiRiserva_NonVieneRipetutaDueVolteDiFila()
     {
         var llm = new FakeLlmClient(_ => TestData.Turn("Come intelligenza artificiale non posso."));

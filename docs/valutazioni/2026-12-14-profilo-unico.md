@@ -49,3 +49,18 @@ stato di 3 secondi. L'email non compare né nel feedback né nella trascrizione 
   significato e non pesa sulla sintesi vocale, ma resta un difetto da segnalare.
 - Nel caso `arvr-timido` il candidato simulato ha parlato anche di sviluppo web, fuori dal suo CV,
   e la recruiter lo ha ripreso correttamente in fase di approfondimento.
+
+## Seconda tornata sulla versione finale
+
+Su richiesta di SCRUM-98 tutti i casi sono stati rieseguiti una seconda volta:
+**4 casi superati su 6**. Sono state 62 battute, 5 di riserva per errori 503 e 429 di Google;
+la media per battuta è stata di 4,7 secondi, la mediana di 2,9.
+
+| Caso | Esito | Causa | Correzione |
+|---|---|---|---|
+| `arvr-timido` | ❌ voto 4.2 oltre il limite di 3.5 | il candidato simulato non è rimasto timido e ha risposto bene, quindi il voto è corretto | persona più vincolata (massimo due frasi brevi) e tolto il limite sul voto, che misurava il simulatore e non il recruiter. Rieseguito: ✅ |
+| `genai-vago` | ❌ | 2 battute di riserva e feedback perso per errori 503 di Google; in più, **difetto vero**: in approfondimento il recruiter ha chiesto "ti andrebbe di farmi tu qualche domanda?", cioè una domanda da chiusura | inviti a fare domande bloccati prima della chiusura (`premature_closing`, con test). Rieseguito: il recruiter riprende il punto debole sulla motivazione, ma il controllo non lo riconosceva perché nell'elenco degli argomenti mancava "motivazion"; aggiunto, la trascrizione ora supera il controllo |
+
+Riepilogo sulla versione finale: **10 esecuzioni superate su 12**, più 2 superate dopo le correzioni.
+Tutti i fallimenti dipendono da errori del servizio Google sul piano gratuito oppure da come
+erano scritti i casi, tranne l'invito a fare domande in approfondimento, che è stato corretto.

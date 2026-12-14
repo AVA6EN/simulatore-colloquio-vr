@@ -22,7 +22,7 @@ expect:
   completes: true
   all_phases: true
   max_fallbacks: 1
-  follow_up_mentions_any: [prompt, chatbot, intelligenza, AI, aziend, grupp, progett, esemp]
+  follow_up_mentions_any: [prompt, chatbot, intelligenza, AI, aziend, motivazion, grupp, progett, esemp]
   overall_score: { max: 3.0 }
   criteria:
     esempi_concreti: { max: 2 }

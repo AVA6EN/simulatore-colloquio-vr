@@ -106,6 +106,8 @@ namespace InterviewHarness.Guardrails
             "si conclude qui", "colloquio è terminato", "colloquio è concluso", "giunto al termine",
             "ti faremo sapere", "riceverai a breve", "riscontro scritto",
             "abbiamo concluso", "concludiamo qui", "non ti trattengo",
+            // Invitare il candidato a fare domande appartiene alla chiusura (visto nelle eval del 14/12).
+            "domande da farmi", "domanda da farmi", "farmi tu qualche domanda", "farmi qualche domanda", "hai domande per me",
         };
 
         /// <summary>La battuta congeda il candidato o dichiara finito il colloquio.</summary>
