@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "recruiter_turn.schema.json",
+  "title": "RecruiterTurn (Harness → Unity)",
+  "description": "Una battuta del recruiter con le indicazioni per voce, espressione e gesto.",
+  "type": "object",
+  "required": ["version", "type", "turn_id", "phase", "speech", "emotion", "gesture", "intensity", "end_of_interview"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": "1.0" },
+    "type": { "const": "recruiter_turn" },
+    "turn_id": { "type": "integer", "minimum": 1 },
+    "phase": { "enum": ["accoglienza", "motivazionale", "tecnica", "approfondimento", "chiusura"] },
+    "speech": { "type": "string", "minLength": 1, "description": "Testo da pronunciare: massimo 60 parole, niente markdown." },
+    "emotion": {
+      "enum": ["neutral", "friendly", "interested", "thoughtful", "skeptical", "pleased", "serious", "encouraging"]
+    },
+    "gesture": {
+      "enum": ["none", "nod", "wave", "handshake", "hand_open", "explain", "lean_forward", "lean_back", "take_notes", "think_chin"]
+    },
+    "intensity": { "type": "number", "minimum": 0, "maximum": 1 },
+    "end_of_interview": { "type": "boolean" }
+  }
+}

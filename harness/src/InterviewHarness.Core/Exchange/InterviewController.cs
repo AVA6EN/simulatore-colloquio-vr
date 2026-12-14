@@ -38,8 +38,7 @@ namespace InterviewHarness.Exchange
         {
             if (message == null) throw new ArgumentNullException(nameof(message));
             string version = message.Version;
-            if (message.Type != "session_start" ||
-                (version != ExchangeVocabulary.Version && version != ExchangeVocabulary.LegacyVersion))
+            if (message.Type != "session_start" || version != ExchangeVocabulary.Version)
                 throw new HarnessException("Messaggio session_start o versione del contratto non validi.");
 
             await _gate.WaitAsync(ct).ConfigureAwait(false);

@@ -27,8 +27,8 @@ namespace InterviewHarness.Session
         {
             if (start.StudentProfile == null)
                 return FromIds(config, start.StudentProfileId, start.PositionId, start.RecruiterId, start.Difficulty);
-            if (start.Version == ExchangeVocabulary.LegacyVersion || !string.IsNullOrEmpty(start.StudentProfileId))
-                throw new HarnessException("Per il CV inserito usa student_profile nel formato 0.2, senza student_profile_id.");
+            if (!string.IsNullOrEmpty(start.StudentProfileId))
+                throw new HarnessException("Invia student_profile oppure student_profile_id, non entrambi.");
             return FromProfile(config, start, new StudentProfile
             {
                 FirstName = start.StudentProfile.FirstName,

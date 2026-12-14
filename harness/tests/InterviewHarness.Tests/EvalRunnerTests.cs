@@ -7,15 +7,27 @@ namespace InterviewHarness.Tests;
 public class EvalRunnerTests
 {
     [Fact]
-    public void Matrice_CopreOgniProfiloELivelloConPosizioneCoerente()
+    public void Matrice_HaUnCasoPerOgniPercorsoConIlSuoProfiloDiEsempio()
     {
         var config = TestData.Config;
         var cases = EvalRunner.ProfileMatrix(config).ToList();
-        Assert.Equal(12, cases.Count);
+        Assert.Equal(config.LoadPositions().Count, cases.Count);
         Assert.Equal(cases.Count, cases.Select(c => c.Id).Distinct().Count());
         foreach (var testCase in cases)
-            Assert.Equal(config.GetPersona(testCase.Setup.Recruiter).Sector,
-                config.LoadPosition(testCase.Setup.Position).Sector);
+            Assert.Equal(config.LoadPosition(testCase.Setup.Position).ExampleStudent, config.LoadStudent(testCase.Setup.Student).Id);
+    }
+
+    [Fact]
+    public void CasiDiValutazione_CopronoEntrambiIPercorsiEUsanoIdEsistenti()
+    {
+        var config = TestData.Config;
+        var cases = Directory.GetFiles(Path.Combine(config.RootDir, "evals", "cases"), "*.yaml")
+            .Select(HarnessConfig.ReadYaml<EvalCase>).ToList();
+        Assert.True(cases.Count >= 6);
+        foreach (var position in config.LoadPositions())
+            Assert.True(cases.Count(c => c.Setup.Position == position.Id) >= 3, position.Id);
+        foreach (var c in cases)
+            Assert.NotNull(Session.SessionSetup.FromIds(config, c.Setup.Student, c.Setup.Position, c.Setup.Recruiter, c.Setup.Difficulty));
     }
 
     [Theory]

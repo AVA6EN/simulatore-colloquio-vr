@@ -10,10 +10,11 @@ namespace InterviewHarness.Tests;
 public class UnityIntegrationTests
 {
     [Theory]
-    [InlineData("0.1")]
-    [InlineData("0.2")]
-    public async Task MessaggiUnity_CompletanoIlColloquioEPermettonoDiRiprovareIlFeedback(string version)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MessaggiUnity_CompletanoIlColloquioEPermettonoDiRiprovareIlFeedback(bool savedProfile)
     {
+        string version = ExchangeVocabulary.Version;
         int feedbackAttempts = 0;
         var llm = new FakeLlmClient(request =>
         {
@@ -30,22 +31,24 @@ public class UnityIntegrationTests
         try
         {
             var controller = new InterviewController(TestData.Config, llm, directory);
-            Assert.Contains(controller.Positions, option => option.Id == "junior-marketing-assistant");
+            Assert.Contains(controller.Positions, option => option.Id == "junior-ar-vr-developer");
+            Assert.Contains(controller.Positions, option => option.Id == "junior-genai-specialist");
             var start = new SessionStart
             {
-                Version = version, PositionId = "junior-developer", RecruiterId = "it-tech-lead",
-                StudentProfileId = version == "0.1" ? "studente-esempio" : "",
-                StudentProfile = version == "0.2" ? new CandidateProfile { Cv = "Progetto accessibilità. mail@example.org" } : null,
+                Version = version, PositionId = "junior-genai-specialist",
+                StudentProfileId = savedProfile ? "studente-genai" : "",
+                StudentProfile = savedProfile ? null : new CandidateProfile { Cv = "Progetto accessibilità. mail@example.org" },
             };
+            await Assert.ThrowsAsync<HarnessException>(() => controller.StartAsync(new SessionStart { Version = "0.2", PositionId = "junior-genai-specialist", StudentProfileId = "studente-genai" }));
             var turn = await controller.StartAsync(RoundTrip(start));
             Assert.Equal(version, RoundTrip(turn).Version);
-            if (version == "0.2")
+            if (!savedProfile)
             {
                 Assert.Contains("Progetto accessibilità", llm.Requests[0].System);
                 Assert.DoesNotContain("mail@example.org", llm.Requests[0].System);
             }
             await Assert.ThrowsAsync<HarnessException>(() => controller.EndAsync());
-            var mismatched = new CandidateTurn { Version = version == "0.1" ? "0.2" : "0.1" };
+            var mismatched = new CandidateTurn { Version = "0.2" };
             await Assert.ThrowsAsync<HarnessException>(() => controller.RespondAsync(mismatched));
             for (int i = 0; !turn.EndOfInterview && i < 30; i++)
             {
@@ -106,7 +109,7 @@ public class UnityIntegrationTests
             var controller = new InterviewController(TestData.Config, gemini, directory);
             var turn = await controller.StartAsync(new SessionStart
             {
-                StudentProfileId = "studente-esempio", PositionId = "junior-developer", RecruiterId = "it-tech-lead",
+                StudentProfileId = "studente-arvr", PositionId = "junior-ar-vr-developer",
             });
             for (int i = 0; !turn.EndOfInterview && i < 25; i++)
                 turn = await controller.RespondAsync(new CandidateTurn { Text = "Ho fatto uno stage." });

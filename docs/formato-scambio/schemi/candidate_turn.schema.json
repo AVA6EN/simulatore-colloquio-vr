@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "candidate_turn.schema.json",
+  "title": "CandidateTurn (Unity → Harness)",
+  "description": "Risposta dello studente, già trasformata in testo (tastiera o trascrizione vocale).",
+  "type": "object",
+  "required": ["version", "type", "text"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": "1.0" },
+    "type": { "const": "candidate_turn" },
+    "text": { "type": "string", "description": "Vuoto se lo studente non ha risposto." },
+    "silence_seconds": { "type": "number", "minimum": 0, "description": "Pausa prima della risposta, se misurata." }
+  }
+}

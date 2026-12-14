@@ -1,0 +1,11 @@
+{
+  "version": "1.0",
+  "type": "recruiter_turn",
+  "turn_id": 4,
+  "phase": "tecnica",
+  "speech": "Bel progetto. Quando l'avete provato sul visore, cosa avete fatto perché la scena restasse fluida?",
+  "emotion": "interested",
+  "gesture": "lean_forward",
+  "intensity": 0.6,
+  "end_of_interview": false
+}

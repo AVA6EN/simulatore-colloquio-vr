@@ -15,10 +15,12 @@ namespace InterviewHarness.Evaluation
 
     public class EvalSetup
     {
-        public string Student { get; set; } = "studente-esempio";
-        public string Position { get; set; } = "junior-developer";
-        public string Recruiter { get; set; } = "it-tech-lead";
-        public string Difficulty { get; set; } = "medio";
+        public string Student { get; set; } = "studente-genai";
+        public string Position { get; set; } = "junior-genai-specialist";
+        /// <summary>Vuoto = l'unico recruiter configurato.</summary>
+        public string Recruiter { get; set; } = "";
+        /// <summary>Vuoto = livello base.</summary>
+        public string Difficulty { get; set; } = "";
     }
 
     public class EvalCandidate

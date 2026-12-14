@@ -10,7 +10,7 @@ namespace InterviewHarness.Tests;
 /// <summary>Flusso del colloquio con un modello finto: fasi, controlli, riserva, fine.</summary>
 public class SessionTests
 {
-    private static InterviewSession NewSession(FakeLlmClient llm, string difficulty = "medio") =>
+    private static InterviewSession NewSession(FakeLlmClient llm, string difficulty = "") =>
         new(TestData.Config, llm, TestData.Setup(difficulty));
 
     [Fact]
@@ -324,7 +324,7 @@ public class SessionTests
     public async Task ProfiloInserito_PersonalizzaLeDomandeEOscuraICampi()
     {
         var llm = new FakeLlmClient(TestData.Turn("Mi racconti del progetto di accessibilità?"));
-        var start = new SessionStart { PositionId = "junior-developer", RecruiterId = "it-tech-lead" };
+        var start = new SessionStart { PositionId = "junior-ar-vr-developer" };
         var profile = new StudentProfile { FirstName = "studente@example.com", Cv = "Progetto di accessibilità. IBAN IT60 X054 2811 1010 0000 0123 456" };
         var setup = SessionSetup.FromProfile(TestData.Config, start, profile);
         var session = new InterviewSession(TestData.Config, llm, setup);

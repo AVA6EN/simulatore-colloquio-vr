@@ -121,5 +121,7 @@ namespace InterviewHarness.Config
         public string Company { get; set; } = "";
         public string Sector { get; set; } = "";
         public string Description { get; set; } = "";
+        /// <summary>Profilo di esempio (data/students) proposto dal menu e usato nei controlli per questo percorso.</summary>
+        public string ExampleStudent { get; set; } = "";
     }
 }

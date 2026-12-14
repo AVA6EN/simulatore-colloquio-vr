@@ -1,0 +1,10 @@
+{
+  "version": "1.0",
+  "type": "session_start",
+  "position_id": "junior-ar-vr-developer",
+  "student_profile": {
+    "first_name": "Luca",
+    "course": "ITS Academy - AR/VR e 3D Artist",
+    "cv": "Diploma di perito informatico. Progetto ITS: stanza di un museo virtuale in Unity, modellata in Blender."
+  }
+}

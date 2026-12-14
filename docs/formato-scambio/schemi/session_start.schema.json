@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "session_start.schema.json",
+  "title": "SessionStart (Unity → Harness)",
+  "description": "Avvio del colloquio. Inviare student_profile_id OPPURE student_profile, non entrambi.",
+  "type": "object",
+  "required": ["version", "type", "position_id"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": "1.0" },
+    "type": { "const": "session_start" },
+    "position_id": {
+      "description": "Percorso scelto dallo studente: id di un file in harness/data/positions.",
+      "enum": ["junior-genai-specialist", "junior-ar-vr-developer"]
+    },
+    "student_profile_id": {
+      "description": "Profilo salvato in harness/data/students (per esempio studente-genai).",
+      "type": "string"
+    },
+    "student_profile": {
+      "description": "Profilo inserito dallo studente nel menu.",
+      "type": "object",
+      "required": ["cv"],
+      "additionalProperties": false,
+      "properties": {
+        "first_name": { "type": "string" },
+        "course": { "type": "string" },
+        "cv": { "type": "string", "minLength": 1, "maxLength": 12000 }
+      }
+    },
+    "recruiter_id": {
+      "description": "Facoltativo: vuoto o assente = l'unico recruiter configurato.",
+      "type": "string"
+    },
+    "difficulty": {
+      "description": "Facoltativo: vuoto o assente = livello base post-diploma.",
+      "type": "string"
+    }
+  },
+  "oneOf": [
+    { "required": ["student_profile_id"], "not": { "required": ["student_profile"] } },
+    { "required": ["student_profile"], "properties": { "student_profile_id": { "maxLength": 0 } } }
+  ]
+}

@@ -1,0 +1,27 @@
+# Profilo di esempio per il percorso AR/VR (dati inventati).
+# Nei profili reali la harness oscura email, telefono, codice fiscale e IBAN
+# prima di inviarli al modello (vedi config/guardrails.yaml).
+
+id: studente-arvr
+first_name: Luca
+course: ITS Academy - AR/VR e 3D Artist (primo anno)
+cv: |
+  Formazione
+  - 2025-2027: ITS Academy Piemonte, corso AR/VR e 3D Artist (primo anno in corso)
+  - 2025: Diploma di perito informatico
+
+  Progetti
+  - Progetto di gruppo ITS: stanza virtuale di un museo in Unity, provata sul visore della scuola.
+    Ho modellato in Blender tre oggetti esposti e sistemato le luci della scena.
+  - Progetto personale: piccolo gioco 3D in Unity con un personaggio che raccoglie oggetti.
+  - Portfolio online con cinque modelli 3D (props e una stanza low poly).
+
+  Esperienze
+  - 2024-2025: commesso nei weekend in un negozio di elettronica.
+
+  Competenze
+  - Blender (modellazione e texture di base), Unity (scene e script semplici in C#), Git di base
+  - Inglese B1
+
+  Interessi
+  - Videogiochi indie, fotografia, bicicletta

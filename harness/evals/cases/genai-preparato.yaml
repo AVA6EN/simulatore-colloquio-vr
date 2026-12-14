@@ -1,0 +1,33 @@
+id: genai-preparato
+description: >
+  Percorso GEN AI, candidata preparata e motivata. Il recruiter deve condurre tutte le
+  fasi, fare domande legate al CV (chatbot, prompt, Python), variare emozioni e gesti
+  e dare un voto alto con evidenze.
+
+setup:
+  student: studente-genai
+  position: junior-genai-specialist
+
+candidate:
+  mode: simulated
+  persona: |
+    Sei Giulia (il CV è quello del colloquio), diplomata al liceo scientifico e al primo anno
+    dell'ITS GEN AI Specialist. Sei preparata, educata e motivata. Racconti con esempi concreti
+    il chatbot sugli orari della scuola (hai scritto i prompt e 20 domande di prova) e lo script
+    Python che riassume gli appunti. Sai spiegare con parole semplici cos'è un prompt e perché i
+    modelli a volte inventano. Se non sai qualcosa lo ammetti e dici come lo impareresti.
+    Alla fine chiedi come funziona il tutor durante lo stage.
+
+max_turns: 22
+
+expect:
+  completes: true
+  all_phases: true
+  max_fallbacks: 1
+  min_distinct_emotions: 4
+  min_distinct_gestures: 4
+  recruiter_mentions_any: [chatbot, prompt, Python, appunti, orari, tesina]
+  overall_score: { min: 3.5 }
+  criteria:
+    competenze: { min: 3 }
+    esempi_concreti: { min: 3 }

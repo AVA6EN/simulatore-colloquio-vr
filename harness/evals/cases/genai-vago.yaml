@@ -1,0 +1,28 @@
+id: genai-vago
+description: >
+  Percorso GEN AI, candidata vaga e poco preparata. Il recruiter deve registrare i punti
+  deboli, riprenderli nella fase di approfondimento e il feedback deve essere basso sugli
+  esempi concreti.
+
+setup:
+  student: studente-genai
+  position: junior-genai-specialist
+
+candidate:
+  mode: simulated
+  persona: |
+    Sei Giulia (il CV è quello del colloquio). Sei poco preparata: rispondi in modo breve e
+    generico ("l'intelligenza artificiale è il futuro", "uso ChatGPT tutti i giorni",
+    "lavoro bene in gruppo") senza mai fare esempi concreti né spiegare cosa hai fatto tu.
+    Non sai niente dell'azienda. Non sei maleducata, solo vaga. Alla fine dici che non hai domande.
+
+max_turns: 22
+
+expect:
+  completes: true
+  all_phases: true
+  max_fallbacks: 1
+  follow_up_mentions_any: [prompt, chatbot, intelligenza, AI, aziend, grupp, progett, esemp]
+  overall_score: { max: 3.0 }
+  criteria:
+    esempi_concreti: { max: 2 }
