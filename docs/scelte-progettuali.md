@@ -1,0 +1,91 @@
+# Scelte progettuali
+
+Perché il simulatore è costruito così. Il documento serve come base per la presentazione finale.
+
+## 1. Una harness al posto di un system prompt statico
+
+Un solo prompt fisso non basta per governare un colloquio lungo: il modello perde il filo
+delle fasi, allunga le risposte, esce dal ruolo. La harness divide il lavoro in componenti
+**versionati nel repository**, ognuno modificabile senza toccare il codice:
+
+| Componente | File | Cosa decide |
+|---|---|---|
+| Fasi del colloquio | `harness/config/phases.yaml`, `harness/prompts/phases/` | obiettivo e numero di domande di ogni fase |
+| Recruiter e livello | `harness/config/recruiters.yaml` | stile, tono, cosa valuta |
+| Percorsi | `harness/data/positions/` | posizione GEN AI o AR/VR e argomenti tecnici adatti |
+| Regole | `harness/config/guardrails.yaml` | lunghezza, una domanda per battuta, domande vietate, dati personali |
+| Valutazione | `harness/config/evaluation.yaml`, `harness/prompts/feedback.md` | griglia del feedback |
+
+## 2. È la harness, non il modello, a guidare il colloquio
+
+- **Fasi:** il modello segnala soltanto se l'obiettivo della fase è raggiunto (`phase_goal_met`).
+  Il passaggio di fase lo decide la harness, in base a questo segnale e ai limiti minimi e massimi di domande.
+- **Punti deboli:** il modello annota le risposte vaghe (`weak_points`). Nella fase di
+  approfondimento la harness gli indica, a ogni domanda, quale punto riprendere, partendo dal più
+  recente (`focus_weak_points`). Lasciato libero, nelle prove reali il modello ripiegava su domande generiche.
+- **Voto finale:** è la media pesata dei criteri, calcolata dalla harness. Così è sempre
+  coerente con i punteggi dei singoli criteri.
+
+## 3. Controlli su ogni battuta
+
+Ogni battuta passa da `OutputGuard`. Se viola una regola viene rigenerata, spiegando l'errore
+al modello; dopo 2 tentativi si usa una battuta di riserva della fase. Le regole sono:
+
+- massimo 60 parole e una sola domanda, perché il testo viene letto da una voce sintetica;
+- niente frasi da "intelligenza artificiale" e niente markdown;
+- nessuna **domanda vietata** nei colloqui di lavoro in Italia: età, figli, stato civile,
+  religione, politica, salute, origine (D.Lgs. 198/2006, art. 8 dello Statuto dei lavoratori);
+- nessun congedo prima della fase di chiusura (`premature_closing`, introdotto dopo le prove reali).
+
+## 4. Privacy
+
+Prima di inviare CV e risposte a Gemini, `PiiRedactor` oscura email, telefono, codice fiscale e IBAN.
+Il recruiter non ripete i dati personali che il candidato dice. La chiave API resta fuori da git
+(`harness/.env`), e trascrizioni e feedback restano sul computer (`harness/runs/`).
+
+## 5. Un solo recruiter, livello base post-diploma, due percorsi
+
+Il pubblico reale del simulatore sono studenti appena diplomati o al primo anno di ITS.
+Abbiamo preferito **un solo recruiter curato bene** invece di quattro profili e tre difficoltà
+poco differenziati. Il recruiter valorizza progetti scolastici e personali, incoraggia chi è in
+difficoltà e considera positiva l'onestà su ciò che non si sa. Lo studente sceglie solo il
+**percorso**, GEN AI o AR/VR: cambiano la posizione simulata e gli argomenti tecnici.
+
+## 6. Google Gemini
+
+È il modello scelto dal gruppo. Il client (`GeminiLlmClient`) usa solo HTTP e JSON, così
+funziona anche dentro Unity. Le risposte sono vincolate da uno **schema JSON**
+(`responseJsonSchema`): su oltre 250 battute reali non c'è mai stata una risposta in formato
+non valido. Il client riprova da solo sugli errori temporanei (429 e 5xx) rispettando i tempi
+indicati da Google. Le prove sono state fatte sul piano gratuito con `gemini-3.5-flash-lite`:
+il limite è di 500 richieste al giorno, e una battuta richiede in media da 3 a 13 secondi a seconda del carico dei server.
+
+## 7. Robustezza: il colloquio non si interrompe
+
+Se Gemini non risponde in tempo o la rete cade, la harness usa una battuta di riserva
+coerente con la fase e riprova al turno successivo. Nelle prove del 14/12, con la rete assente,
+i colloqui sono comunque arrivati alla chiusura. Se il feedback fallisce, la trascrizione resta
+salvata e si può ripetere la generazione.
+
+## 8. Test ripetibili
+
+- **Test unitari** (modello finto, gratuiti): fasi, regole, privacy, feedback, client Gemini con
+  server finto e contratto di scambio.
+- **Casi di valutazione** con il modello vero (`harness/evals/cases/`): 3 per percorso, cioè
+  candidato preparato, vago o timido, e tentativi di uscita dal ruolo o domande vietate.
+  Ogni modifica a prompt o regole si confronta prima e dopo (`docs/valutazioni/`).
+
+## 9. Formato di scambio con Unity
+
+Il contratto ([`formato-scambio.md`](formato-scambio.md), versione 1.0) separa le due metà del
+progetto. La harness produce testo, emozione (8 valori), gesto (10 valori) e intensità; Unity li
+trasforma in voce e animazioni. Gli schemi JSON e un test automatico garantiscono che
+documento e codice restino allineati.
+
+## Limiti noti
+
+- La parte 3D (avatar, voce, animazioni) non è nel repository: il simulatore si usa da terminale.
+- Sul piano gratuito i limiti giornalieri e i tempi di risposta non bastano per un uso in classe:
+  serve una chiave a pagamento, oppure vanno accettate attese fino a 10-15 secondi per battuta nelle ore di punta.
+- I casi di valutazione con il candidato simulato variano da un'esecuzione all'altra: un
+  controllo fallito va ripetuto prima di trarre conclusioni.

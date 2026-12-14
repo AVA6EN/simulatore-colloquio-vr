@@ -39,8 +39,8 @@ public static class TestData
 
     public static HarnessConfig Config => LazyConfig.Value;
 
-    public static SessionSetup Setup(string difficulty = "medio") =>
-        SessionSetup.FromIds(Config, "studente-esempio", "junior-developer", "it-tech-lead", difficulty);
+    public static SessionSetup Setup(string difficulty = "") =>
+        SessionSetup.FromIds(Config, "studente-genai", "junior-genai-specialist", "", difficulty);
 
     public static string Turn(string speech, bool goalMet = false, string emotion = "neutral", string gesture = "none",
         params string[] weakPoints) => new JObject

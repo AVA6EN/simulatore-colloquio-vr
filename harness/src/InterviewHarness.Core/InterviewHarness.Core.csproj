@@ -30,6 +30,9 @@
       <UnityAssetLine Include="@(UnityPrompt->'prompts/%(RecursiveDir)%(Filename)%(Extension)')" />
       <UnityAssetLine Include="@(UnityData->'data/%(RecursiveDir)%(Filename)%(Extension)')" />
     </ItemGroup>
+    <!-- Svuota i dati esportati: un file eliminato dal repository (per esempio una posizione)
+         non deve restare nel pacchetto e comparire nel menu di Unity. -->
+    <RemoveDir Directories="$(UnityExportDir)/StreamingAssets/harness" />
     <Copy SourceFiles="@(UnityPlugin)" DestinationFolder="$(UnityExportDir)/Plugins" />
     <Copy SourceFiles="@(UnityConfig)" DestinationFiles="@(UnityConfig->'$(UnityExportDir)/StreamingAssets/harness/config/%(RecursiveDir)%(Filename)%(Extension)')" />
     <Copy SourceFiles="@(UnityPrompt)" DestinationFiles="@(UnityPrompt->'$(UnityExportDir)/StreamingAssets/harness/prompts/%(RecursiveDir)%(Filename)%(Extension)')" />

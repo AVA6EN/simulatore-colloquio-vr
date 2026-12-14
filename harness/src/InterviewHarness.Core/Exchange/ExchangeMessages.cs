@@ -9,17 +9,16 @@ namespace InterviewHarness.Exchange
     /// </summary>
     public static class ExchangeVocabulary
     {
-        public const string Version = "0.2";
-        public const string LegacyVersion = "0.1";
+        public const string Version = "1.0";
 
         public static readonly IReadOnlyList<string> Emotions = new[]
         {
-            "neutral", "friendly", "interested", "thoughtful", "skeptical", "pleased", "serious",
+            "neutral", "friendly", "interested", "thoughtful", "skeptical", "pleased", "serious", "encouraging",
         };
 
         public static readonly IReadOnlyList<string> Gestures = new[]
         {
-            "none", "nod", "wave", "handshake", "hand_open", "lean_forward", "lean_back", "take_notes", "think_chin",
+            "none", "nod", "wave", "handshake", "hand_open", "explain", "lean_forward", "lean_back", "take_notes", "think_chin",
         };
     }
 
@@ -30,8 +29,10 @@ namespace InterviewHarness.Exchange
         [JsonProperty("type")] public string Type { get; set; } = "session_start";
         [JsonProperty("student_profile_id")] public string StudentProfileId { get; set; } = "";
         [JsonProperty("position_id")] public string PositionId { get; set; } = "";
+        /// <summary>Facoltativo: vuoto = l'unico recruiter configurato.</summary>
         [JsonProperty("recruiter_id")] public string RecruiterId { get; set; } = "";
-        [JsonProperty("difficulty")] public string Difficulty { get; set; } = "medio";
+        /// <summary>Facoltativo: vuoto = livello base.</summary>
+        [JsonProperty("difficulty")] public string Difficulty { get; set; } = "";
         [JsonProperty("student_profile", NullValueHandling = NullValueHandling.Ignore)]
         public CandidateProfile? StudentProfile { get; set; }
     }

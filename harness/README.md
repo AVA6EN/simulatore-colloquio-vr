@@ -27,13 +27,14 @@ Formato dei messaggi con Unity: [`docs/formato-scambio.md`](../docs/formato-scam
 |---|---|
 | `config/settings.yaml` | Modello Gemini, effort, limiti di token, tentativi di rigenerazione |
 | `config/phases.yaml` | Le 5 fasi del colloquio con obiettivo e numero di domande |
-| `config/recruiters.yaml` | Profili di recruiter per settore e livelli di difficoltà |
+| `config/recruiters.yaml` | Il recruiter unico (Chiara Ferraris) e il livello base post-diploma |
 | `config/evaluation.yaml` | Griglia di valutazione del feedback (criteri, pesi, descrittori) |
 | `config/guardrails.yaml` | Regole sull'output, domande vietate, oscuramento dati personali |
 | `prompts/system/recruiter.md` | Template del system prompt del recruiter |
 | `prompts/phases/*.md` | Istruzioni specifiche di ogni fase |
 | `prompts/feedback.md` | Template del prompt per il feedback finale |
-| `data/students/`, `data/positions/` | Profili studente (CV) e posizioni di esempio |
+| `data/positions/` | I due percorsi selezionabili: `junior-genai-specialist` (GEN AI) e `junior-ar-vr-developer` (AR/VR) |
+| `data/students/` | Un profilo di esempio per percorso (`studente-genai`, `studente-arvr`) |
 | `src/InterviewHarness.Core` | Libreria C# della harness (netstandard2.1, usabile in Unity), incluso il client Gemini |
 | `cli/` | Strumento da terminale: chat di prova, valutazioni, anteprima prompt |
 | `tests/` | Test unitari (modello finto, gratuiti) |
@@ -68,8 +69,13 @@ dotnet run --project harness/cli -- prompt --phase tecnica
 ```
 
 ```bash
-dotnet run --project harness/cli -- chat --recruiter it-tech-lead --difficulty difficile
+dotnet run --project harness/cli -- chat
 ```
+
+Senza opzioni la chat mostra un menu: si sceglie il percorso (GEN AI o AR/VR), si usa il profilo
+di esempio oppure si incolla o carica il proprio CV, poi si risponde al recruiter. Alla fine il
+feedback viene mostrato e salvato in `harness/runs/<data>-feedback.md` insieme alla trascrizione.
+Per saltare il menu: `chat --position junior-ar-vr-developer` oppure `chat --cv mio-cv.txt --name Luca`.
 
 ```bash
 dotnet run --project harness/cli -- eval
@@ -128,10 +134,8 @@ var controller = genAi.Controller;
 var cancellation = genAi.LifetimeToken;
 var turn = await controller.StartAsync(new SessionStart
 {
-    StudentProfileId = "studente-esempio",
-    PositionId = "junior-developer",
-    RecruiterId = "it-tech-lead",
-    Difficulty = "medio"
+    PositionId = "junior-genai-specialist",   // o "junior-ar-vr-developer"
+    StudentProfile = new CandidateProfile { FirstName = nome, Cv = cv }
 }, cancellation);
 // Mostrare e pronunciare turn.Speech. Inviare questa chiamata quando arriva una risposta.
 turn = await controller.RespondAsync(new CandidateTurn { Text = risposta }, cancellation);
@@ -144,8 +148,8 @@ if (turn.EndOfInterview)
 ```
 
 I tipi dei messaggi sono nel namespace `InterviewHarness.Exchange`. Per il menu,
-`Positions`, `Recruiters` e `Difficulties` restituiscono id ed etichette.
-Per un CV dal menu usa `SessionStart.StudentProfile` al posto di `StudentProfileId`.
+`Positions` restituisce id ed etichette dei due percorsi. Recruiter e livello sono unici e
+non vanno indicati. Per un profilo salvato usa `StudentProfileId` al posto di `StudentProfile`.
 
 Su Android il componente estrae i file dichiarati nel manifesto degli StreamingAssets
 nella cache Unity. Il controller salva trascrizioni e feedback in

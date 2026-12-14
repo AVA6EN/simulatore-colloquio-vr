@@ -1,4 +1,5 @@
-# Griglia di valutazione del feedback finale.
+# Griglia di valutazione del feedback finale, tarata su un candidato di livello base
+# (neodiplomato o studente ITS al primo colloquio).
 # Il modello assegna un punteggio 1-5 a ogni criterio con motivazione ed evidenze.
 # Il voto complessivo lo calcola la harness (media pesata), non il modello,
 # così è sempre coerente con i punteggi dei singoli criteri.
@@ -15,38 +16,38 @@ criteria:
   - id: comunicazione
     name: Comunicazione
     weight: 0.20
-    description: Chiarezza, ordine e sinteticità delle risposte; linguaggio appropriato.
+    description: Chiarezza, ordine e sinteticità delle risposte; linguaggio appropriato a un colloquio.
     levels:
-      1: Risposte confuse, frammentate o fuori tema.
-      3: Risposte comprensibili ma poco strutturate o prolisse.
-      5: Risposte chiare, ben strutturate e della giusta lunghezza.
+      1: Risposte confuse, frammentate, fuori tema o con un registro inadatto.
+      3: Risposte comprensibili ma poco ordinate, troppo brevi o troppo lunghe.
+      5: Risposte chiare, ordinate e della giusta lunghezza, con un linguaggio adatto.
 
   - id: motivazione
-    name: Motivazione e interesse per il ruolo
-    weight: 0.20
-    description: Sa spiegare perché vuole questo ruolo e cosa può dare all'azienda.
+    name: Motivazione e interesse per il percorso
+    weight: 0.25
+    description: Sa spiegare perché ha scelto questo percorso e cosa lo interessa del ruolo e dell'azienda.
     levels:
-      1: Nessuna motivazione specifica, risposte generiche.
-      3: Motivazione presente ma poco collegata al ruolo.
-      5: Motivazione convincente e collegata alla posizione e al proprio percorso.
+      1: Nessuna motivazione, risposte generiche o copiate ("mi piace la tecnologia").
+      3: Motivazione presente ma poco collegata al percorso o all'azienda.
+      5: Motivazione convincente, collegata ai propri interessi, ai progetti fatti e al ruolo.
 
   - id: competenze
-    name: Competenze tecniche
-    weight: 0.25
-    description: Padronanza delle competenze richieste dalla posizione.
+    name: Basi tecniche del percorso
+    weight: 0.20
+    description: Conoscenza dei concetti di base del percorso scelto (GEN AI o AR/VR), proporzionata a un neodiplomato.
     levels:
-      1: Non dimostra le competenze richieste.
-      3: Conoscenze di base, poca profondità.
-      5: Dimostra competenze solide con esempi e terminologia corretta.
+      1: Non conosce i concetti di base o li confonde.
+      3: Conosce i concetti principali ma li spiega in modo impreciso.
+      5: Spiega con parole proprie i concetti di base e li collega a ciò che ha fatto.
 
   - id: esempi_concreti
     name: Esempi concreti
     weight: 0.20
-    description: Supporta le affermazioni con esperienze reali (situazione, azione, risultato).
+    description: Supporta le affermazioni con esperienze reali, anche scolastiche o personali (situazione, azione, risultato).
     levels:
       1: Nessun esempio, solo affermazioni.
-      3: Qualche esempio ma incompleto (manca l'azione personale o il risultato).
-      5: Esempi completi, con il proprio ruolo e il risultato ottenuto.
+      3: Qualche esempio ma incompleto (manca cosa ha fatto lui o com'è andata).
+      5: Esempi completi di progetti scolastici, personali o di stage, con il proprio ruolo e il risultato.
 
   - id: gestione_domande_difficili
     name: Gestione delle domande difficili
@@ -55,4 +56,4 @@ criteria:
     levels:
       1: Si blocca, evita la domanda o inventa.
       3: Risponde ma in modo difensivo o incompleto.
-      5: Resta calmo, ammette i limiti con onestà e propone come colmarli.
+      5: Resta calmo, ammette i limiti con onestà e spiega come colmerebbe la lacuna.

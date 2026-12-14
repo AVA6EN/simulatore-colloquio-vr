@@ -55,8 +55,11 @@ public class ConfigTests
             Assert.False(string.IsNullOrWhiteSpace(p.Name));
             Assert.False(string.IsNullOrWhiteSpace(p.Style));
         });
-        Assert.Contains(TestData.Config.Recruiters.DifficultyLevels, d => d.Id == "facile");
-        Assert.Contains(TestData.Config.Recruiters.DifficultyLevels, d => d.Id == "difficile");
+        // Il simulatore usa un solo recruiter di livello base: senza id si ottengono quelli.
+        Assert.Single(TestData.Config.Recruiters.Personas);
+        Assert.Equal("base", TestData.Config.GetDifficulty("").Id);
+        Assert.Equal(TestData.Config.Recruiters.Personas[0].Id, TestData.Config.GetPersona("").Id);
+        Assert.Throws<HarnessException>(() => TestData.Config.GetPersona("inesistente"));
     }
 
     [Fact]
@@ -82,34 +85,21 @@ public class ConfigTests
     }
 
     [Fact]
-    public void DifficoltaDifficile_AumentaLeDomandeMassime()
-    {
-        var tecnica = TestData.Config.Phases.First(p => p.Id == "tecnica");
-        var (_, maxMedio) = PromptBuilder.PhaseLimits(tecnica, TestData.Config.GetDifficulty("medio"));
-        var (_, maxDifficile) = PromptBuilder.PhaseLimits(tecnica, TestData.Config.GetDifficulty("difficile"));
-        Assert.True(maxDifficile > maxMedio);
-    }
-
-    [Fact]
-    public void OgniSettore_HaUnaPosizioneEIlPromptFunzionaPerOgniLivello()
+    public void OgniPercorso_HaPosizioneProfiloDiEsempioEPromptCompleto()
     {
         var config = TestData.Config;
-        var positionIds = Directory.GetFiles(Path.Combine(config.RootDir, "data", "positions"), "*.yaml")
-            .Select(Path.GetFileNameWithoutExtension);
-        var positions = positionIds.Select(id => config.LoadPosition(id!)).ToList();
+        var positions = config.LoadPositions();
+        Assert.Equal(new[] { "ar-vr", "gen-ai" }, positions.Select(p => p.Sector).OrderBy(s => s));
         var builder = new PromptBuilder(config);
-        foreach (var persona in config.Recruiters.Personas)
+        foreach (var position in positions)
         {
-            var position = Assert.Single(positions, p => p.Sector == persona.Sector);
-            foreach (var difficulty in config.Recruiters.DifficultyLevels)
-            {
-                var setup = Session.SessionSetup.FromIds(config, "studente-esempio", position.Id, persona.Id, difficulty.Id);
-                var prompt = builder.BuildRecruiterSystem(setup, "CV", new PhaseState(), Array.Empty<string>());
-                Assert.Contains(persona.Name, prompt);
-                Assert.Contains(difficulty.Name, prompt);
-                Assert.Contains(position.Title, prompt);
-                Assert.DoesNotContain("{{", prompt);
-            }
+            var student = config.LoadStudent(position.ExampleStudent);
+            var setup = Session.SessionSetup.FromIds(config, student.Id, position.Id, "", "");
+            var prompt = builder.BuildRecruiterSystem(setup, student.Cv, new PhaseState(), Array.Empty<string>());
+            Assert.Contains(setup.Persona.Name, prompt);
+            Assert.Contains(setup.Difficulty.Name, prompt);
+            Assert.Contains(position.Title, prompt);
+            Assert.DoesNotContain("{{", prompt);
         }
     }
 

@@ -1,0 +1,18 @@
+{
+  "version": "1.0",
+  "type": "interview_end",
+  "feedback": {
+    "overall_score": 3.8,
+    "overall_label": "Buono",
+    "summary": "Luca, hai raccontato bene il progetto del museo virtuale e hai mostrato vera passione per il 3D. Lavora sulla motivazione verso l'azienda.",
+    "criteria": [
+      { "id": "comunicazione", "name": "Comunicazione", "score": 4, "weight": 0.2, "motivation": "Risposte chiare e ordinate.", "evidence": ["Ho modellato in Blender tre oggetti per un museo virtuale"], "suggestion": "Chiudi ogni risposta con il risultato ottenuto." },
+      { "id": "motivazione", "name": "Motivazione e interesse per il percorso", "score": 3, "weight": 0.25, "motivation": "Interesse forte per il 3D, poco collegato all'azienda.", "evidence": ["Mi piacciono i videogiochi da sempre"], "suggestion": "Prepara due motivi per cui vuoi lavorare proprio in questo studio." },
+      { "id": "competenze", "name": "Basi tecniche del percorso", "score": 4, "weight": 0.2, "motivation": "Sa perché in VR servono pochi poligoni.", "evidence": ["Abbiamo ridotto i poligoni perché sul visore scattava"], "suggestion": "Ripassa come funzionano le texture atlas." },
+      { "id": "esempi_concreti", "name": "Esempi concreti", "score": 4, "weight": 0.2, "motivation": "Esempi completi del progetto di gruppo.", "evidence": ["Ho sistemato le luci della scena"], "suggestion": "Aggiungi un dato concreto, per esempio i frame al secondo prima e dopo." },
+      { "id": "gestione_domande_difficili", "name": "Gestione delle domande difficili", "score": 4, "weight": 0.15, "motivation": "Ha ammesso con calma ciò che non sapeva.", "evidence": ["Non l'ho mai fatto, ma guarderei la documentazione di Unity"], "suggestion": "Proponi sempre un primo passo concreto per imparare." }
+    ],
+    "strengths": ["Racconta i progetti con esempi concreti", "Conosce le basi dell'ottimizzazione per la VR"],
+    "improvements": ["Collegare la motivazione all'azienda", "Portare numeri sui risultati ottenuti"]
+  }
+}

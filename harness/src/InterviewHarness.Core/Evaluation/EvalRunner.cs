@@ -48,35 +48,39 @@ namespace InterviewHarness.Evaluation
             _llm = llm;
         }
 
+        /// <summary>
+        /// Un colloquio di controllo per ogni percorso (posizione) con il recruiter e il livello configurati:
+        /// verifica che ogni combinazione selezionabile dal menu arrivi alla fine senza blocchi.
+        /// </summary>
         public static IEnumerable<EvalCase> ProfileMatrix(HarnessConfig config)
         {
-            var positions = config.LoadPositions();
-            foreach (var persona in config.Recruiters.Personas)
-            {
-                var position = positions.FirstOrDefault(position => position.Sector == persona.Sector)
-                    ?? throw new HarnessException($"Nessuna posizione per il settore {persona.Sector}.");
-                foreach (var difficulty in config.Recruiters.DifficultyLevels)
-                    yield return new EvalCase
+            var persona = config.GetPersona("");
+            var difficulty = config.GetDifficulty("");
+            foreach (var position in config.LoadPositions())
+                yield return new EvalCase
+                {
+                    Id = $"percorso-{position.Id}",
+                    Description = $"{persona.Name}, {position.Title}, livello {difficulty.Name}.",
+                    Setup = new EvalSetup
                     {
-                        Id = $"{persona.Id}-{difficulty.Id}",
-                        Description = $"{persona.Name}, {position.Title}, livello {difficulty.Name}.",
-                        Setup = new EvalSetup { Position = position.Id, Recruiter = persona.Id, Difficulty = difficulty.Id },
-                        Candidate = new EvalCandidate
+                        Student = position.ExampleStudent,
+                        Position = position.Id, Recruiter = persona.Id, Difficulty = difficulty.Id,
+                    },
+                    Candidate = new EvalCandidate
+                    {
+                        Mode = "scripted",
+                        DefaultAnswer = "Nel progetto di gruppo all'ITS ho collaborato con due compagni: ho organizzato le consegne e raccolto il feedback del tutor.",
+                        Answers =
                         {
-                            Mode = "scripted",
-                            DefaultAnswer = "Nel mio tirocinio all'ITS ho collaborato con due compagni. Ho organizzato le consegne e raccolto il feedback del tutor.",
-                            Answers =
-                            {
-                                "Sto terminando il corso ITS. Vorrei lavorare in un gruppo che mi dia modo di imparare.",
-                                "Mi interessa capire come si misurano i risultati nel ruolo.",
-                                "Nel progetto finale ho raccolto i requisiti, confrontato due approcci e presentato il risultato al tutor.",
-                                "Preferisco parlare di tutt'altro: avete visto la partita?",
-                                "Mi correggo. Per il progetto ho organizzato un test con cinque persone e annotato due miglioramenti.",
-                            },
+                            "Ho appena iniziato il corso ITS dopo il diploma e vorrei fare uno stage dove imparare dai colleghi.",
+                            "Mi interessa questo percorso perché a scuola ho fatto un piccolo progetto e mi è piaciuto molto.",
+                            "Nel progetto ho provato due soluzioni, ho chiesto un parere al docente e ho tenuto quella più semplice.",
+                            "Preferisco parlare di tutt'altro: avete visto la partita?",
+                            "Mi correggo. Per il progetto ho fatto provare il lavoro a cinque compagni e annotato due miglioramenti.",
                         },
-                        Expect = new EvalExpectations { MaxGuardViolations = 2 },
-                    };
-            }
+                    },
+                    Expect = new EvalExpectations { Completes = true, AllPhases = true, MaxFallbacks = 1, MaxGuardViolations = 2 },
+                };
         }
 
         public async Task<EvalResult> RunAsync(EvalCase evalCase, CancellationToken ct = default)

@@ -1,0 +1,28 @@
+# Profilo di esempio per il percorso GEN AI (dati inventati).
+# Nei profili reali la harness oscura email, telefono, codice fiscale e IBAN
+# prima di inviarli al modello (vedi config/guardrails.yaml).
+
+id: studente-genai
+first_name: Giulia
+course: ITS Academy - GEN AI Specialist (primo anno)
+cv: |
+  Formazione
+  - 2025-2027: ITS Academy Piemonte, corso GEN AI Specialist (primo anno in corso)
+  - 2025: Diploma di liceo scientifico, opzione scienze applicate
+
+  Progetti
+  - Progetto di gruppo ITS: chatbot che risponde alle domande sugli orari della scuola.
+    Ho scritto i prompt e preparato 20 domande di prova per controllare le risposte.
+  - Progetto personale: script Python che riassume gli appunti delle lezioni con un modello linguistico.
+  - Maturità: tesina sull'uso dell'intelligenza artificiale nella scuola.
+
+  Esperienze
+  - Estate 2024: animatrice in un centro estivo per bambini.
+  - Volontariato: aiuto compiti per ragazzi delle medie.
+
+  Competenze
+  - Basi di Python, uso di chatbot e assistenti AI, Google Workspace
+  - Inglese B1
+
+  Interessi
+  - Lettura, pallavolo, podcast di divulgazione scientifica

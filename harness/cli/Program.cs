@@ -38,25 +38,27 @@ static class Commands
     public static int Help()
     {
         Console.WriteLine("""
-            Harness del simulatore di colloquio
+            Simulatore di colloquio — harness GEN AI
 
             Uso: dotnet run --project harness/cli -- <comando> [opzioni]
 
-              chat     Colloquio di prova da terminale (scrivi tu le risposte del candidato)
+              chat     Colloquio da terminale: scegli il percorso (GEN AI o AR/VR),
+                       inserisci nome e CV, rispondi al recruiter e ricevi il feedback
               eval     Esegue i casi di test in harness/evals/cases (tutti, o quello indicato)
               prompt   Mostra il system prompt del recruiter per una fase (non chiama l'API)
 
-            Opzioni per chat e prompt:
-              --student <id>      default: studente-esempio
-              --position <id>     default: junior-developer
-              --recruiter <id>    default: it-tech-lead
-              --difficulty <id>   default: medio
-              --json              (chat) mostra anche i messaggi JSON inviati a Unity
+            Opzioni (facoltative: senza opzioni la chat mostra un menu):
+              --position <id>     percorso: junior-genai-specialist | junior-ar-vr-developer
+              --student <id>      profilo di esempio in harness/data/students
+              --cv <file>         file di testo con il CV da usare
+              --name <nome>       nome del candidato (con --cv)
+              --json              (chat) mostra anche i messaggi JSON del formato di scambio
               --phase <id>        (prompt) fase da mostrare, default: la prima
-              --matrix            (eval) verifica tutte le combinazioni recruiter × difficoltà
+              --matrix            (eval) un colloquio di controllo per ogni percorso
 
-            Il modello è Google Gemini (harness/config/settings.yaml).
-            La chiave API si legge da GEMINI_API_KEY oppure dal file harness/.env, escluso da git.
+            Recruiter unico, livello base post-diploma (harness/config/recruiters.yaml).
+            Modello: Google Gemini (harness/config/settings.yaml). La chiave API si legge da
+            GEMINI_API_KEY oppure dal file harness/.env, escluso da git.
             """);
         return 0;
     }
@@ -77,13 +79,13 @@ static class Commands
 
     public static async Task<int> Chat(HarnessConfig config, Options opts)
     {
-        var setup = opts.Setup(config);
+        var setup = opts.HasSetupOptions ? opts.Setup(config) : Menu.Ask(config);
         var session = new InterviewSession(config, CreateClient(config), setup);
 
-        Console.WriteLine($"Colloquio per {setup.Position.Title} con {setup.Persona.Name} ({setup.Difficulty.Name}).");
+        Console.WriteLine($"\nColloquio per {setup.Position.Title} ({setup.Position.Company}) con {setup.Persona.Name}, {setup.Persona.Role}.");
         Console.WriteLine("Scrivi le risposte e premi Invio. Scrivi /fine per terminare subito.\n");
 
-        var turn = await session.StartAsync();
+        var turn = await Waiting(() => session.StartAsync());
         while (true)
         {
             PrintTurn(turn, session, opts.Json);
@@ -94,13 +96,14 @@ static class Commands
             Console.ResetColor();
             string? line = Console.ReadLine();
             if (line == null || line.Trim() == "/fine") break;
-            turn = await session.RespondAsync(line);
+            turn = await Waiting(() => session.RespondAsync(line));
         }
 
         string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss-fffffff", CultureInfo.InvariantCulture);
         object Run(FeedbackReport? feedback) => new
         {
-            setup = opts.SetupIds(), transcript = session.Transcript, turns = session.Turns, feedback,
+            setup = new { student = setup.Student.FirstName, position = setup.Position.Id, recruiter = setup.Persona.Id, difficulty = setup.Difficulty.Id },
+            transcript = session.Transcript, turns = session.Turns, feedback,
         };
 
         string path = SaveRun(config, "chat", Run(null), stamp);
@@ -110,7 +113,7 @@ static class Commands
             Console.WriteLine("\nGenero il feedback...\n");
             try
             {
-                end = await session.EndAsync();
+                end = await Waiting(() => session.EndAsync(), "sta scrivendo il feedback");
                 break;
             }
             catch (HarnessException ex)
@@ -125,9 +128,12 @@ static class Commands
 
         SaveRun(config, "chat", Run(end.Feedback), stamp);
         PrintFeedback(end.Feedback);
+        string reportPath = Path.Combine(config.RootDir, "runs", $"{stamp}-feedback.md");
+        File.WriteAllText(reportPath, FeedbackMarkdown.Build(setup, session.Transcript, end.Feedback));
+        Console.WriteLine($"\nFeedback completo salvato in {reportPath}");
         if (opts.Json) Console.WriteLine(ExchangeSerializer.ToJson(end, indented: true));
 
-        Console.WriteLine($"\nTrascrizione salvata in {path}");
+        Console.WriteLine($"Trascrizione salvata in {path}");
         Console.WriteLine($"Tempo medio per battuta: {session.Turns.Average(t => t.ElapsedMilliseconds):0} ms.");
         return 0;
     }
@@ -177,6 +183,25 @@ static class Commands
     }
 
     // ------------------------------------------------------------------
+
+    /// <summary>Mostra "il recruiter sta pensando…" finché la chiamata a Gemini non risponde.</summary>
+    private static async Task<T> Waiting<T>(Func<Task<T>> call, string what = "sta pensando")
+    {
+        if (Console.IsOutputRedirected) return await call();
+        using var stop = new CancellationTokenSource();
+        var spinner = Task.Run(async () =>
+        {
+            string[] dots = { ".  ", ".. ", "..." };
+            for (int i = 0; !stop.IsCancellationRequested; i++)
+            {
+                Console.Write($"\r(il recruiter {what}{dots[i % 3]})");
+                try { await Task.Delay(400, stop.Token); } catch (OperationCanceledException) { }
+            }
+            Console.Write("\r" + new string(' ', 40) + "\r");
+        });
+        try { return await call(); }
+        finally { stop.Cancel(); await spinner; }
+    }
 
     private static InterviewHarness.Llm.ILlmClient CreateClient(HarnessConfig config)
     {
@@ -282,13 +307,15 @@ sealed class Options
 {
     public string Command { get; private set; } = "help";
     public string? Positional { get; private set; }
-    public string Student { get; private set; } = "studente-esempio";
-    public string Position { get; private set; } = "junior-developer";
-    public string Recruiter { get; private set; } = "it-tech-lead";
-    public string Difficulty { get; private set; } = "medio";
+    public string? Student { get; private set; }
+    public string? Position { get; private set; }
+    public string? CvFile { get; private set; }
+    public string? Name { get; private set; }
     public string? Phase { get; private set; }
     public bool Json { get; private set; }
     public bool Matrix { get; private set; }
+
+    public bool HasSetupOptions => Student != null || Position != null || CvFile != null;
 
     public static Options Parse(string[] args)
     {
@@ -301,8 +328,8 @@ sealed class Options
             {
                 case "--student": o.Student = Next(); break;
                 case "--position": o.Position = Next(); break;
-                case "--recruiter": o.Recruiter = Next(); break;
-                case "--difficulty": o.Difficulty = Next(); break;
+                case "--cv": o.CvFile = Next(); break;
+                case "--name": o.Name = Next(); break;
                 case "--phase": o.Phase = Next(); break;
                 case "--json": o.Json = true; break;
                 case "--matrix": o.Matrix = true; break;
@@ -315,7 +342,132 @@ sealed class Options
         return o;
     }
 
-    public SessionSetup Setup(HarnessConfig config) => SessionSetup.FromIds(config, Student, Position, Recruiter, Difficulty);
+    /// <summary>Setup dalle opzioni: percorso (default GEN AI) e profilo di esempio o CV da file.</summary>
+    public SessionSetup Setup(HarnessConfig config)
+    {
+        var position = config.LoadPosition(Position ?? "junior-genai-specialist");
+        var start = new SessionStart { PositionId = position.Id };
+        if (CvFile == null)
+            return SessionSetup.FromProfile(config, start, config.LoadStudent(Student ?? position.ExampleStudent));
+        if (!File.Exists(CvFile)) throw new HarnessException($"File del CV non trovato: {CvFile}");
+        return SessionSetup.FromProfile(config, start, new StudentProfile { FirstName = Name ?? "", Cv = File.ReadAllText(CvFile) });
+    }
+}
 
-    public object SetupIds() => new { student = Student, position = Position, recruiter = Recruiter, difficulty = Difficulty };
+/// <summary>Menu iniziale della chat: percorso, nome e CV.</summary>
+static class Menu
+{
+    public static SessionSetup Ask(HarnessConfig config)
+    {
+        var positions = config.LoadPositions();
+        var persona = config.GetPersona("");
+        Console.WriteLine($"""
+
+            === Simulatore di colloquio ===
+            Recruiter: {persona.Name}, {persona.Role}. Livello: {config.GetDifficulty("").Name}.
+
+            Per quale percorso vuoi fare il colloquio?
+            """);
+        for (int i = 0; i < positions.Count; i++)
+            Console.WriteLine($"  {i + 1}) {positions[i].Title}");
+        var position = positions[Choose(positions.Count)];
+        var start = new SessionStart { PositionId = position.Id };
+
+        Console.WriteLine("""
+
+            Privacy: il CV e le risposte vengono inviati a Google Gemini per generare il colloquio.
+            Prima dell'invio la harness oscura email, numeri di telefono, codice fiscale e IBAN.
+            Non inserire altri dati sensibili (salute, religione, indirizzo...).
+
+            Quale profilo vuoi usare?
+              1) Profilo di esempio del percorso
+              2) Incollo il mio CV qui
+              3) Carico il CV da un file di testo
+            """);
+        int choice = Choose(3);
+        if (choice == 0)
+            return SessionSetup.FromProfile(config, start, config.LoadStudent(position.ExampleStudent));
+
+        Console.Write("\nCome ti chiami? ");
+        string name = (Console.ReadLine() ?? "").Trim();
+        while (true)
+        {
+            try
+            {
+                string cv = choice == 1 ? PasteCv() : ReadCvFile();
+                return SessionSetup.FromProfile(config, start, new StudentProfile { FirstName = name, Cv = cv });
+            }
+            catch (HarnessException ex)
+            {
+                Console.WriteLine(ex.Message + " Riprova.");
+            }
+        }
+    }
+
+    private static int Choose(int count)
+    {
+        while (true)
+        {
+            Console.Write($"Scelta (1-{count}): ");
+            string? line = Console.ReadLine();
+            if (line == null) throw new HarnessException("Input terminato prima della scelta.");
+            if (int.TryParse(line.Trim(), out int n) && n >= 1 && n <= count) return n - 1;
+        }
+    }
+
+    private static string PasteCv()
+    {
+        Console.WriteLine("Incolla il CV e scrivi FINE su una riga da sola quando hai terminato:");
+        var sb = new StringBuilder();
+        string? line;
+        while ((line = Console.ReadLine()) != null && line.Trim() != "FINE")
+            sb.AppendLine(line);
+        return sb.ToString();
+    }
+
+    private static string ReadCvFile()
+    {
+        Console.Write("Percorso del file (.txt o .md): ");
+        string path = (Console.ReadLine() ?? "").Trim().Trim('"');
+        if (!File.Exists(path)) throw new HarnessException($"File non trovato: {path}.");
+        return File.ReadAllText(path);
+    }
+}
+
+/// <summary>Feedback e trascrizione in un file markdown da conservare o stampare.</summary>
+static class FeedbackMarkdown
+{
+    public static string Build(SessionSetup setup, IReadOnlyList<TranscriptEntry> transcript, FeedbackReport f)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"# Feedback del colloquio — {setup.Student.FirstName}");
+        sb.AppendLine();
+        sb.AppendLine($"**Posizione:** {setup.Position.Title} — {setup.Position.Company}  ");
+        sb.AppendLine($"**Recruiter:** {setup.Persona.Name}, {setup.Persona.Role}  ");
+        sb.AppendLine($"**Data:** {DateTime.Now:dd/MM/yyyy HH:mm}");
+        sb.AppendLine();
+        sb.AppendLine($"## Voto complessivo: {f.OverallScore.ToString("0.0", CultureInfo.InvariantCulture)} / 5 — {f.OverallLabel}");
+        sb.AppendLine();
+        sb.AppendLine(f.Summary);
+        sb.AppendLine();
+        sb.AppendLine("| Criterio | Voto | Peso |");
+        sb.AppendLine("|---|---|---|");
+        foreach (var c in f.Criteria)
+            sb.AppendLine($"| {c.Name} | {c.Score}/5 | {(c.Weight * 100).ToString("0", CultureInfo.InvariantCulture)}% |");
+        foreach (var c in f.Criteria)
+        {
+            sb.AppendLine($"\n### {c.Name} — {c.Score}/5\n");
+            sb.AppendLine(c.Motivation);
+            foreach (var e in c.Evidence) sb.AppendLine($"\n> {e.Trim('"', '“', '”')}");
+            sb.AppendLine($"\n**Consiglio:** {c.Suggestion}");
+        }
+        sb.AppendLine("\n## Punti di forza\n");
+        foreach (var s in f.Strengths) sb.AppendLine($"- {s}");
+        sb.AppendLine("\n## Da migliorare\n");
+        foreach (var s in f.Improvements) sb.AppendLine($"- {s}");
+        sb.AppendLine("\n## Trascrizione\n");
+        foreach (var t in transcript)
+            sb.AppendLine($"- **{(t.Speaker == "recruiter" ? setup.Persona.Name : setup.Student.FirstName)}** _({t.Phase})_: {t.Text}");
+        return sb.ToString();
+    }
 }

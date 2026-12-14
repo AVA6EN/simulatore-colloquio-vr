@@ -73,12 +73,14 @@ namespace InterviewHarness.Config
             throw new HarnessException($"Cartella harness/ non trovata risalendo da {startDir}");
         }
 
+        /// <summary>Recruiter per id; con id vuoto il primo (il simulatore ne usa uno solo).</summary>
         public RecruiterPersona GetPersona(string id) =>
-            Recruiters.Personas.FirstOrDefault(p => p.Id == id)
+            (string.IsNullOrEmpty(id) ? Recruiters.Personas.FirstOrDefault() : Recruiters.Personas.FirstOrDefault(p => p.Id == id))
             ?? throw new HarnessException($"Recruiter '{id}' non trovato in recruiters.yaml");
 
+        /// <summary>Livello per id; con id vuoto il primo (il simulatore usa solo il livello base).</summary>
         public DifficultyLevel GetDifficulty(string id) =>
-            Recruiters.DifficultyLevels.FirstOrDefault(d => d.Id == id)
+            (string.IsNullOrEmpty(id) ? Recruiters.DifficultyLevels.FirstOrDefault() : Recruiters.DifficultyLevels.FirstOrDefault(d => d.Id == id))
             ?? throw new HarnessException($"Livello di difficoltà '{id}' non trovato in recruiters.yaml");
 
         public StudentProfile LoadStudent(string id) =>
