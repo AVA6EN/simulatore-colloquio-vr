@@ -77,6 +77,47 @@ di esempio oppure si incolla o carica il proprio CV, poi si risponde al recruite
 feedback viene mostrato e salvato in `harness/runs/<data>-feedback.md` insieme alla trascrizione.
 Per saltare il menu: `chat --position junior-ar-vr-developer` oppure `chat --cv mio-cv.txt --name Luca`.
 
+### Colloquio a voce
+
+Di base il colloquio è a voce (solo Windows):
+
+- **Speech to text.** A ogni domanda il candidato preme Invio, parla e preme di nuovo Invio.
+  L'audio (WAV 16 kHz mono, massimo 5 minuti) viene registrato con NAudio e trascritto da Gemini
+  con una richiesta separata (`Speech/SpeechTranscriber.cs`, prompt `prompts/transcription.md`).
+  Il testo trascritto entra nel colloquio come una risposta scritta, compreso l'oscuramento dei dati.
+  Un audio muto viene scartato prima dell'invio.
+- **Text to speech.** Le battute della recruiter vengono lette da una voce di Gemini
+  (`Speech/GeminiTextToSpeech.cs`, voce Sulafat) e suonate con NAudio. L'audio si scarica mentre
+  il testo è già a schermo (circa 3 secondi per una battuta). Premere Invio interrompe la voce.
+  Sul piano gratuito ogni modello TTS ha solo 10 richieste al giorno, meno di un colloquio: i
+  quattro modelli di `tts_models` si usano a rotazione. Quando uno finisce la quota del giorno (o
+  non esiste) si passa al successivo per il resto della sessione, con un avviso grigio ("uso
+  gemini-3.8-flash-tts"); un limite al minuto invece si riprova sullo stesso modello. Solo quando
+  sono finiti tutti, la harness avvisa una volta e usa la voce di Windows (System.Speech, per esempio
+  Microsoft Elsa) per il resto della sessione; senza nemmeno quella, le battute restano solo scritte.
+- **Riserva scritta.** Se il microfono non c'è o la trascrizione non riesce, basta scrivere la
+  risposta e premere Invio. `chat --testo` disattiva microfono e voce.
+
+```bash
+dotnet run --project harness/cli -- prova-voce          # voce, microfono e trascrizione
+dotnet run --project harness/cli -- prova-voce frase.wav # salva la frase di prova di Gemini, senza casse
+dotnet run --project harness/cli -- trascrivi file.wav  # trascrizione di un file, senza microfono
+```
+
+Ogni risposta a voce costa una richiesta Gemini in più (circa 20 per un colloquio completo invece
+di 11). Il modello di trascrizione si può cambiare con `transcription_model` in `config/settings.yaml`.
+Anche la voce costa una richiesta in più per ogni battuta del recruiter (circa 11 a colloquio:
+con le trascrizioni si arriva a circa 30 richieste Gemini in più). Sul piano gratuito la rotazione
+dei quattro modelli dà circa 40 battute lette al giorno, cioè 3-4 colloqui; con la chiave a pagamento
+i limiti giornalieri si alzano e si paga a consumo, senza cambiare il codice (il primo modello
+dell'elenco resta quello usato). Impostazioni in `config/settings.yaml`: `tts_models` (ordine di
+rotazione, il primo è il predefinito), `tts_voice`, `tts_timeout_seconds`; `tts_models: []` usa solo
+la voce di Windows (`tts_model`, un solo modello, vale ancora se l'elenco è vuoto). A Gemini viene
+inviato solo il testo del recruiter, generato dal modello, non dati del candidato.
+
+Nel menu della chat, se alla domanda "Come ti chiami?" si scrive un percorso o un file (per esempio
+il CV, con `\`, `/`, `C:` o `.txt`/`.md`/`.pdf`), il nome non viene accettato e la domanda viene ripetuta.
+
 ```bash
 dotnet run --project harness/cli -- eval
 ```
@@ -95,7 +136,7 @@ crea `harness/config/settings.local.yaml` (escluso da git) con:
 
 ```yaml
 model: gemini-3.5-flash-lite   # 15 richieste al minuto, 500 al giorno
-turn_timeout_seconds: 60       # sul gratuito una battuta richiede spesso più di 12 secondi
+turn_timeout_seconds: 60       # sul gratuito una battuta richiede spesso più di 20 secondi
 ```
 
 Una tornata completa di `eval` (6 casi) usa circa 180 richieste. Sul gratuito Google risponde

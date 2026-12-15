@@ -87,10 +87,16 @@ namespace InterviewHarness.Llm
         /// <summary>Corpo della richiesta generateContent (pubblico per i test).</summary>
         public static JObject BuildRequestBody(LlmRequest request)
         {
-            var contents = new JArray(request.Messages.Select(m => new JObject
+            var contents = new JArray(request.Messages.Select(m =>
             {
-                ["role"] = m.Role == LlmRole.User ? "user" : "model",
-                ["parts"] = new JArray(new JObject { ["text"] = m.Text }),
+                var parts = new JArray();
+                if (m.Text.Length > 0 || m.Audio == null) parts.Add(new JObject { ["text"] = m.Text });
+                if (m.Audio != null)
+                    parts.Add(new JObject
+                    {
+                        ["inlineData"] = new JObject { ["mimeType"] = m.AudioMimeType, ["data"] = Convert.ToBase64String(m.Audio) },
+                    });
+                return new JObject { ["role"] = m.Role == LlmRole.User ? "user" : "model", ["parts"] = parts };
             }));
 
             var generationConfig = new JObject
@@ -190,10 +196,10 @@ namespace InterviewHarness.Llm
             return delay > MaxRetryDelay ? MaxRetryDelay : delay;
         }
 
-        private static bool IsRetryable(HttpStatusCode code) =>
+        internal static bool IsRetryable(HttpStatusCode code) =>
             code == (HttpStatusCode)429 || (int)code >= 500;
 
-        private static string ErrorMessage(HttpStatusCode status, string body)
+        internal static string ErrorMessage(HttpStatusCode status, string body)
         {
             switch (status)
             {

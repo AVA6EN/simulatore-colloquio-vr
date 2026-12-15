@@ -22,6 +22,8 @@ try
         "chat" => await Commands.Chat(config, opts),
         "eval" => await Commands.Eval(config, opts),
         "prompt" => Commands.Prompt(config, opts),
+        "trascrivi" => await Commands.Transcribe(config, opts),
+        "prova-voce" => await Commands.VoiceCheck(config, opts),
         _ => Commands.Help(),
     };
 }
@@ -42,16 +44,22 @@ static class Commands
 
             Uso: dotnet run --project harness/cli -- <comando> [opzioni]
 
-              chat     Colloquio da terminale: scegli il percorso (GEN AI o AR/VR),
-                       inserisci nome e CV, rispondi al recruiter e ricevi il feedback
-              eval     Esegue i casi di test in harness/evals/cases (tutti, o quello indicato)
-              prompt   Mostra il system prompt del recruiter per una fase (non chiama l'API)
+              chat        Colloquio: scegli il percorso (GEN AI o AR/VR), inserisci nome e CV,
+                          rispondi al recruiter A VOCE (microfono) e ricevi il feedback.
+                          Il recruiter parla con una voce di Gemini (riserva: voce di Windows);
+                          se il microfono non va puoi sempre scrivere la risposta.
+              prova-voce  Prova voce del recruiter, microfono e trascrizione prima della demo.
+                          Con un file (prova-voce frase.wav) salva solo la frase di prova di Gemini.
+              trascrivi   Trascrive un file .wav con Gemini (prova senza microfono)
+              eval        Esegue i casi di test in harness/evals/cases (tutti, o quello indicato)
+              prompt      Mostra il system prompt del recruiter per una fase (non chiama l'API)
 
             Opzioni (facoltative: senza opzioni la chat mostra un menu):
               --position <id>     percorso: junior-genai-specialist | junior-ar-vr-developer
               --student <id>      profilo di esempio in harness/data/students
               --cv <file>         file di testo con il CV da usare
               --name <nome>       nome del candidato (con --cv)
+              --testo             (chat) solo testo: niente microfono né voce del recruiter
               --json              (chat) mostra anche i messaggi JSON del formato di scambio
               --phase <id>        (prompt) fase da mostrare, default: la prima
               --matrix            (eval) un colloquio di controllo per ogni percorso
@@ -80,23 +88,36 @@ static class Commands
     public static async Task<int> Chat(HarnessConfig config, Options opts)
     {
         var setup = opts.HasSetupOptions ? opts.Setup(config) : Menu.Ask(config);
-        var session = new InterviewSession(config, CreateClient(config), setup);
+        var client = CreateClient(config);
+        var session = new InterviewSession(config, client, setup);
+
+        // Di base il colloquio è a voce; la chat scritta resta la riserva se il microfono non va.
+        Console.WriteLine();
+        using VoiceChat? voice = !opts.TextOnly && !Console.IsInputRedirected && OperatingSystem.IsWindows()
+            ? VoiceChat.Create(config, client, CreateTextToSpeech(config)) : null;
 
         Console.WriteLine($"\nColloquio per {setup.Position.Title} ({setup.Position.Company}) con {setup.Persona.Name}, {setup.Persona.Role}.");
-        Console.WriteLine("Scrivi le risposte e premi Invio. Scrivi /fine per terminare subito.\n");
+        if (OperatingSystem.IsWindows() && voice?.CanListen == true)
+            Console.WriteLine("""
+                Rispondi a voce: premi Invio, parla, poi premi di nuovo Invio quando hai finito.
+                Se il microfono dà problemi puoi sempre scrivere la risposta e premere Invio.
+                Scrivi /fine per terminare subito.
+
+                """);
+        else
+            Console.WriteLine("Scrivi le risposte e premi Invio. Scrivi /fine per terminare subito.\n");
 
         var turn = await Waiting(() => session.StartAsync());
         while (true)
         {
+            // Prima la voce (l'audio si scarica in sottofondo), poi il testo a schermo.
+            if (OperatingSystem.IsWindows()) voice?.Say(turn.Speech);
             PrintTurn(turn, session, opts.Json);
             if (turn.EndOfInterview) break;
 
-            Console.ForegroundColor = ConsoleColor.Cyan;
-            Console.Write($"{setup.Student.FirstName}> ");
-            Console.ResetColor();
-            string? line = Console.ReadLine();
-            if (line == null || line.Trim() == "/fine") break;
-            turn = await Waiting(() => session.RespondAsync(line));
+            string? answer = await ReadAnswer(setup.Student.FirstName, voice);
+            if (answer == null) break;
+            turn = await Waiting(() => session.RespondAsync(answer));
         }
 
         string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss-fffffff", CultureInfo.InvariantCulture);
@@ -113,7 +134,7 @@ static class Commands
             Console.WriteLine("\nGenero il feedback...\n");
             try
             {
-                end = await Waiting(() => session.EndAsync(), "sta scrivendo il feedback");
+                end = await Waiting(() => session.EndAsync(), "il recruiter sta scrivendo il feedback");
                 break;
             }
             catch (HarnessException ex)
@@ -136,6 +157,64 @@ static class Commands
         Console.WriteLine($"Trascrizione salvata in {path}");
         Console.WriteLine($"Tempo medio per battuta: {session.Turns.Average(t => t.ElapsedMilliseconds):0} ms.");
         return 0;
+    }
+
+    /// <summary>Trascrive un file WAV con Gemini: prova dello speech to text senza microfono.</summary>
+    public static async Task<int> Transcribe(HarnessConfig config, Options opts)
+    {
+        if (opts.Positional == null || !File.Exists(opts.Positional))
+            throw new HarnessException("Indica un file audio .wav esistente: trascrivi <file.wav>");
+        var transcriber = new InterviewHarness.Speech.SpeechTranscriber(config, CreateClient(config));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        string text = await Waiting(() => transcriber.TranscribeAsync(File.ReadAllBytes(opts.Positional)), "sto trascrivendo");
+        Console.WriteLine(text.Length == 0 ? "(nessuna voce riconosciuta)" : text);
+        Console.WriteLine($"\n{text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length} parole in {watch.Elapsed.TotalSeconds:0.0} s.");
+        return 0;
+    }
+
+    /// <summary>Controllo prima della demo: voce del recruiter, microfono e trascrizione.</summary>
+    public static async Task<int> VoiceCheck(HarnessConfig config, Options opts)
+    {
+        const string sample = "Ciao, sono la voce del recruiter. Se mi senti bene, la sintesi vocale funziona.";
+        if (opts.Positional != null)
+        {
+            // Solo sintesi: salva il WAV di Gemini senza usare casse né microfono.
+            using var gemini = CreateTextToSpeech(config) as InterviewHarness.Speech.GeminiTextToSpeech
+                ?? throw new HarnessException("tts_models è vuoto in settings.yaml: la voce Gemini è disattivata.");
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            byte[] wav = await Waiting(() => gemini.SynthesizeAsync(sample), "sto generando la voce");
+            File.WriteAllBytes(opts.Positional, wav);
+            var (pcm, rate, channels) = InterviewHarness.Speech.Wav.ReadPcm16(wav);
+            Console.WriteLine($"Voce {gemini.Voice} ({gemini.Model}): {pcm.Length / (2.0 * channels * rate):0.0} s di audio, " +
+                              $"{rate} Hz, ricevuto in {watch.Elapsed.TotalSeconds:0.0} s. Salvato in {Path.GetFullPath(opts.Positional)}");
+            return 0;
+        }
+
+        if (!OperatingSystem.IsWindows()) throw new HarnessException("La voce è disponibile solo su Windows.");
+        using var voice = VoiceChat.Create(config, CreateClient(config), CreateTextToSpeech(config));
+        if (voice == null) throw new HarnessException("Né microfono né voce sintetica disponibili.");
+        if (voice.CanSpeak)
+        {
+            Console.WriteLine("\nAscolta: il recruiter dice una frase di prova.");
+            voice.Say(sample);
+            voice.WaitSpeaking(TimeSpan.FromSeconds(40));
+        }
+        if (!voice.CanSpeak)
+            Console.WriteLine("Nessuna voce funzionante: durante il colloquio le battute del recruiter saranno solo scritte.");
+        if (!voice.CanListen) return 1;
+        while (true)
+        {
+            Console.Write("\nPremi Invio e di' una frase, poi premi di nuovo Invio (oppure scrivi /fine): ");
+            if (Console.ReadLine()?.Trim() == "/fine") return 0;
+            string? heard = await voice.ListenAsync((call, label) => Waiting(call, label));
+            if (heard == null) continue;
+            Console.WriteLine($"Ho capito: {heard}");
+            if (!voice.CanSpeak) return 0;
+            Console.WriteLine("Ascolta: il recruiter ripete la frase.");
+            voice.Say(heard);
+            voice.WaitSpeaking(TimeSpan.FromSeconds(60));
+            return 0;
+        }
     }
 
     public static async Task<int> Eval(HarnessConfig config, Options opts)
@@ -184,8 +263,51 @@ static class Commands
 
     // ------------------------------------------------------------------
 
-    /// <summary>Mostra "il recruiter sta pensando…" finché la chiamata a Gemini non risponde.</summary>
-    private static async Task<T> Waiting<T>(Func<Task<T>> call, string what = "sta pensando")
+    /// <summary>
+    /// Risposta del candidato: Invio su riga vuota = risponde a voce (se c'è il microfono),
+    /// altrimenti il testo scritto. Null = /fine o input terminato.
+    /// </summary>
+    private const char ByteOrderMark = (char)0xFEFF;
+
+    private static async Task<string?> ReadAnswer(string name, VoiceChat? voice)
+    {
+        bool listen = OperatingSystem.IsWindows() && voice?.CanListen == true;
+        while (true)
+        {
+            Console.ForegroundColor = ConsoleColor.Cyan;
+            Console.Write($"{name}> ");
+            if (listen)
+            {
+                Console.ForegroundColor = ConsoleColor.DarkGray;
+                Console.Write("(Invio per parlare) ");
+            }
+            Console.ResetColor();
+            // Con l'input da pipe di PowerShell la prima riga può iniziare con il BOM UTF-8.
+            string? line = Console.ReadLine()?.TrimStart(ByteOrderMark);
+            if (line == null || line.Trim() == "/fine")
+            {
+                if (OperatingSystem.IsWindows()) voice?.StopSpeaking();
+                return null;
+            }
+            if (line.Trim().Length > 0)
+            {
+                if (OperatingSystem.IsWindows()) voice?.StopSpeaking();
+                return line;
+            }
+            if (!listen || !OperatingSystem.IsWindows()) continue;
+
+            string? heard = await voice!.ListenAsync((call, label) => Waiting(call, label));
+            if (heard == null) continue;
+            Console.ForegroundColor = ConsoleColor.Cyan;
+            Console.Write($"{name} (a voce): ");
+            Console.ResetColor();
+            Console.WriteLine(heard + "\n");
+            return heard;
+        }
+    }
+
+    /// <summary>Mostra "(il recruiter sta pensando…)" finché la chiamata a Gemini non risponde.</summary>
+    private static async Task<T> Waiting<T>(Func<Task<T>> call, string label = "il recruiter sta pensando")
     {
         if (Console.IsOutputRedirected) return await call();
         using var stop = new CancellationTokenSource();
@@ -194,16 +316,29 @@ static class Commands
             string[] dots = { ".  ", ".. ", "..." };
             for (int i = 0; !stop.IsCancellationRequested; i++)
             {
-                Console.Write($"\r(il recruiter {what}{dots[i % 3]})");
+                Console.Write($"\r({label}{dots[i % 3]})");
                 try { await Task.Delay(400, stop.Token); } catch (OperationCanceledException) { }
             }
-            Console.Write("\r" + new string(' ', 40) + "\r");
+            Console.Write("\r" + new string(' ', label.Length + 6) + "\r");
         });
         try { return await call(); }
         finally { stop.Cancel(); await spinner; }
     }
 
-    private static InterviewHarness.Llm.ILlmClient CreateClient(HarnessConfig config)
+    private static InterviewHarness.Llm.ILlmClient CreateClient(HarnessConfig config) =>
+        new InterviewHarness.Llm.GeminiLlmClient(ApiKey(config));
+
+    /// <summary>Voce Gemini del recruiter, con i modelli a rotazione; null se non ce ne sono (si usa la voce di Windows).</summary>
+    private static InterviewHarness.Speech.ITextToSpeech? CreateTextToSpeech(HarnessConfig config)
+    {
+        var s = config.Settings;
+        var models = s.EffectiveTtsModels();
+        if (models.Count == 0) return null;
+        return new InterviewHarness.Speech.GeminiTextToSpeech(ApiKey(config), models, s.TtsVoice,
+            TimeSpan.FromSeconds(s.TtsTimeoutSeconds));
+    }
+
+    private static string ApiKey(HarnessConfig config)
     {
         const string variable = "GEMINI_API_KEY";
 
@@ -220,8 +355,7 @@ static class Commands
         }
         if (string.IsNullOrEmpty(key))
             throw new HarnessException($"Chiave API mancante: imposta {variable} oppure crea harness/.env con la riga {variable}=...");
-
-        return new InterviewHarness.Llm.GeminiLlmClient(key);
+        return key;
     }
 
     private static void PrintTurn(RecruiterTurn turn, InterviewSession session, bool json)
@@ -313,6 +447,7 @@ sealed class Options
     public string? Name { get; private set; }
     public string? Phase { get; private set; }
     public bool Json { get; private set; }
+    public bool TextOnly { get; private set; }
     public bool Matrix { get; private set; }
 
     public bool HasSetupOptions => Student != null || Position != null || CvFile != null;
@@ -332,6 +467,7 @@ sealed class Options
                 case "--name": o.Name = Next(); break;
                 case "--phase": o.Phase = Next(); break;
                 case "--json": o.Json = true; break;
+                case "--testo": o.TextOnly = true; break;
                 case "--matrix": o.Matrix = true; break;
                 default:
                     if (args[i].StartsWith("--")) throw new HarnessException($"Opzione sconosciuta: {args[i]}");
@@ -377,6 +513,8 @@ static class Menu
 
             Privacy: il CV e le risposte vengono inviati a Google Gemini per generare il colloquio.
             Prima dell'invio la harness oscura email, numeri di telefono, codice fiscale e IBAN.
+            Se rispondi a voce, l'audio viene inviato a Gemini per la trascrizione: l'oscuramento
+            vale per il testo trascritto, quindi a voce non dire dati personali come telefono o email.
             Non inserire altri dati sensibili (salute, religione, indirizzo...).
 
             Quale profilo vuoi usare?
@@ -388,8 +526,14 @@ static class Menu
         if (choice == 0)
             return SessionSetup.FromProfile(config, start, config.LoadStudent(position.ExampleStudent));
 
-        Console.Write("\nCome ti chiami? ");
-        string name = (Console.ReadLine() ?? "").Trim();
+        string name;
+        while (true)
+        {
+            Console.Write("\nCome ti chiami? ");
+            name = (Console.ReadLine() ?? "").Trim();
+            if (!InterviewHarness.Session.SessionSetup.LooksLikePath(name)) break;
+            Console.WriteLine("Sembra un percorso o un file, non un nome: scrivi solo il tuo nome (il CV lo chiedo subito dopo).");
+        }
         while (true)
         {
             try

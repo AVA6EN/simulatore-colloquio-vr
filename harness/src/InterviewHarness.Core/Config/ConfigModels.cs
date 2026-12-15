@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace InterviewHarness.Config
 {
@@ -12,8 +13,31 @@ namespace InterviewHarness.Config
         public int TurnMaxTokens { get; set; } = 2000;
         public int FeedbackMaxTokens { get; set; } = 8000;
         public int MaxGuardRetries { get; set; } = 2;
-        public int TurnTimeoutSeconds { get; set; } = 12;
+        public int TurnTimeoutSeconds { get; set; } = 20;
         public string Language { get; set; } = "it";
+        /// <summary>Modello per trascrivere le risposte a voce; vuoto = lo stesso di Model.</summary>
+        public string TranscriptionModel { get; set; } = "";
+        public string TranscriptionEffort { get; set; } = "low";
+        public int TranscriptionMaxTokens { get; set; } = 4000;
+        public int TranscriptionTimeoutSeconds { get; set; } = 40;
+        /// <summary>
+        /// Modelli Gemini per la voce del recruiter, in ordine: quando uno finisce la quota del giorno
+        /// si passa al successivo. Vuoto = si usa TtsModel; vuoti entrambi = voce di Windows.
+        /// </summary>
+        public List<string> TtsModels { get; set; } = new List<string>();
+        /// <summary>Modello singolo (compatibilità con la configurazione precedente a tts_models).</summary>
+        public string TtsModel { get; set; } = "";
+
+        /// <summary>I modelli della voce da usare: tts_models, oppure tts_model, oppure nessuno.</summary>
+        public List<string> EffectiveTtsModels()
+        {
+            var models = (TtsModels ?? new List<string>()).Where(m => !string.IsNullOrWhiteSpace(m)).Select(m => m.Trim()).ToList();
+            if (models.Count == 0 && !string.IsNullOrWhiteSpace(TtsModel)) models.Add(TtsModel.Trim());
+            return models;
+        }
+        /// <summary>Voce predefinita di Gemini, es. Sulafat.</summary>
+        public string TtsVoice { get; set; } = "Sulafat";
+        public int TtsTimeoutSeconds { get; set; } = 60;
     }
 
     /// <summary>Una voce di harness/config/phases.yaml</summary>

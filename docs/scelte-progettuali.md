@@ -82,9 +82,46 @@ progetto. La harness produce testo, emozione (8 valori), gesto (10 valori) e int
 trasforma in voce e animazioni. Gli schemi JSON e un test automatico garantiscono che
 documento e codice restino allineati.
 
+## 10. Colloquio a voce
+
+Il colloquio è pensato per essere parlato: la chat scritta è solo la riserva se il microfono non va.
+
+- **Speech to text con Gemini.** Windows non ha un riconoscitore vocale italiano utilizzabile da
+  .NET (`System.Speech` riconosce solo alcune lingue, non l'italiano). Gemini invece accetta audio:
+  la risposta registrata viene trascritta con una richiesta separata e poi trattata come testo.
+  Così restano invariati controlli, oscuramento dei dati, trascrizione salvata e formato di scambio,
+  e si usa un solo fornitore. Costo: una richiesta in più per risposta; prova con una risposta
+  letta di 59 parole: trascrizione identica in 2,4 secondi.
+- **Text to speech con Gemini, Windows come riserva.** All'inizio usavamo la voce di sistema
+  (`System.Speech`, Microsoft Elsa): gratuita e istantanea, ma nelle prove (15/12) suonava robotica e
+  pronunciava male anche parole frequenti nel colloquio come "recruiter". Ora le battute vengono lette
+  da Gemini TTS (`gemini-3.8-flash-lite-tts`, voce Sulafat, calda): stesso fornitore e stessa chiave,
+  nessun servizio in più. Costo: una richiesta in più per battuta (circa 11 a colloquio, circa 30 in più
+  contando anche le trascrizioni); latenza misurata 3-4 secondi per una battuta di 11 secondi, nascosta in parte
+  perché l'audio si scarica mentre il testo è già a schermo.
+- **Rotazione dei modelli TTS.** Nella prima prova vera (15/12) la voce è passata a Windows al terzo
+  turno: sul piano gratuito ogni modello TTS ha solo 10 richieste al giorno per progetto (errore 429
+  con quotaId `GenerateRequestsPerDayPerProjectPerModel-FreeTier`), meno delle circa 11 di un colloquio.
+  La quota però è per modello, quindi la harness usa a rotazione quattro modelli TTS che accettano la
+  stessa richiesta e la stessa voce (`gemini-3.8-flash-lite-tts`, `gemini-3.8-flash-tts`,
+  `gemini-3.1-flash-tts-preview`, `gemini-2.5-flash-preview-tts`): circa 40 battute al giorno.
+  Un 429 giornaliero (quotaId o messaggio "per day", o un'attesa di ore) o un 404 segna il modello come
+  esaurito per il resto della sessione; un 429 al minuto (attesa di pochi secondi) si riprova sullo stesso.
+  Con la chiave a pagamento i limiti si alzano e il codice non cambia: si usa sempre il primo modello.
+- **Windows come ultima riserva.** Se tutti i modelli sono esauriti, o Gemini dà altri errori o va in
+  timeout, la harness avvisa una volta e passa alla voce di Windows per il resto della sessione,
+  così il colloquio non si ferma mai; senza voce resta il testo.
+  Al modello si manda solo la frase da leggere, senza note di regia, che fanno cambiare la voce.
+  Le battute sono già brevi (massimo 60 parole) proprio perché vengono lette.
+- **Privacy.** L'audio arriva a Gemini senza oscuramento: l'avviso iniziale chiede di non dire a
+  voce dati personali. L'audio non viene salvato. Per la voce del recruiter a Gemini arriva solo il
+  testo della battuta, generato dal modello (al massimo il recruiter ripete il nome del candidato):
+  nessun audio e nessun dato del CV.
+
 ## Limiti noti
 
-- La parte 3D (avatar, voce, animazioni) non è nel repository: il simulatore si usa da terminale.
+- La parte 3D (avatar, animazioni) non è nel repository: il simulatore si usa da terminale, a voce.
+- La voce del terminale funziona solo su Windows; su altri sistemi resta la chat scritta.
 - Sul piano gratuito i limiti giornalieri e i tempi di risposta non bastano per un uso in classe:
   serve una chiave a pagamento, oppure vanno accettate attese fino a 10-15 secondi per battuta nelle ore di punta.
 - I casi di valutazione con il candidato simulato variano da un'esecuzione all'altra: un

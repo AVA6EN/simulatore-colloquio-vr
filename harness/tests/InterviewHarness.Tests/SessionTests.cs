@@ -407,4 +407,19 @@ public class SessionTests
             Assert.True(json.ContainsKey(field), field);
         Assert.Equal("recruiter_turn", (string?)json["type"]);
     }
+
+    [Theory]
+    [InlineData(@"C:\Users\Elia\cv.txt", true)]
+    [InlineData("\"C:\\cv\"", true)]
+    [InlineData("documenti/cv", true)]
+    [InlineData("cv.PDF", true)]
+    [InlineData("curriculum.md", true)]
+    [InlineData("Elia", false)]
+    [InlineData("Anna Maria D'Angelo", false)]
+    [InlineData("Dr. Rossi", false)]
+    [InlineData("", false)]
+    public void Nome_CheSembraUnPercorso_VieneRiconosciuto(string name, bool path)
+    {
+        Assert.Equal(path, SessionSetup.LooksLikePath(name));
+    }
 }
