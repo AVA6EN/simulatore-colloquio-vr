@@ -77,6 +77,28 @@ di esempio oppure si incolla o carica il proprio CV, poi si risponde al recruite
 feedback viene mostrato e salvato in `harness/runs/<data>-feedback.md` insieme alla trascrizione.
 Per saltare il menu: `chat --position junior-ar-vr-developer` oppure `chat --cv mio-cv.txt --name Luca`.
 
+### Colloquio a voce
+
+Di base il colloquio è a voce (solo Windows):
+
+- **Speech to text.** A ogni domanda il candidato preme Invio, parla e preme di nuovo Invio.
+  L'audio (WAV 16 kHz mono, massimo 5 minuti) viene registrato con NAudio e trascritto da Gemini
+  con una richiesta separata (`Speech/SpeechTranscriber.cs`, prompt `prompts/transcription.md`).
+  Il testo trascritto entra nel colloquio come una risposta scritta, compreso l'oscuramento dei dati.
+  Un audio muto viene scartato prima dell'invio.
+- **Text to speech.** Le battute della recruiter vengono lette con una voce di Windows nella
+  lingua del colloquio (System.Speech, per esempio Microsoft Elsa). Premere Invio interrompe la voce.
+- **Riserva scritta.** Se il microfono non c'è o la trascrizione non riesce, basta scrivere la
+  risposta e premere Invio. `chat --testo` disattiva microfono e voce.
+
+```bash
+dotnet run --project harness/cli -- prova-voce          # voce, microfono e trascrizione
+dotnet run --project harness/cli -- trascrivi file.wav  # trascrizione di un file, senza microfono
+```
+
+Ogni risposta a voce costa una richiesta Gemini in più (circa 20 per un colloquio completo invece
+di 11). Il modello di trascrizione si può cambiare con `transcription_model` in `config/settings.yaml`.
+
 ```bash
 dotnet run --project harness/cli -- eval
 ```
@@ -95,7 +117,7 @@ crea `harness/config/settings.local.yaml` (escluso da git) con:
 
 ```yaml
 model: gemini-3.5-flash-lite   # 15 richieste al minuto, 500 al giorno
-turn_timeout_seconds: 60       # sul gratuito una battuta richiede spesso più di 12 secondi
+turn_timeout_seconds: 60       # sul gratuito una battuta richiede spesso più di 20 secondi
 ```
 
 Una tornata completa di `eval` (6 casi) usa circa 180 richieste. Sul gratuito Google risponde

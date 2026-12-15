@@ -182,4 +182,9 @@ Questi stati non arrivano dalla harness: li decide Unity in base al flusso.
   harness restituisce una battuta di riserva coerente con la fase: il colloquio continua.
 - Dopo l'ultima battuta Unity chiama `EndAsync` e mostra l'attesa del feedback. Se la generazione
   fallisce, la trascrizione resta salvata e `EndAsync` si può ripetere.
-- Sintesi vocale, lip sync e trascrizione vocale sono a carico di Unity: la harness consegna testo e metadati.
+- Trascrizione vocale: la libreria offre `SpeechTranscriber.TranscribeAsync(wav)`, la stessa usata
+  dal colloquio a voce da terminale. In Unity si registra con `Microphone`, si converte con
+  `Wav.FromSamples(campioni, frequenza, canali)` e il testo ottenuto va in `CandidateTurn.text`.
+  Il formato dei messaggi non cambia: la risposta arriva sempre come testo.
+- Sintesi vocale e lip sync restano a carico di Unity: la harness consegna testo e metadati
+  (da terminale la voce è quella di Windows).

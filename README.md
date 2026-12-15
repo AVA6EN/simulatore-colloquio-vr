@@ -18,7 +18,7 @@ Lo studente sceglie il **percorso** del colloquio:
 La recruiter è una sola, con un livello **base post-diploma**: valorizza progetti scolastici
 e personali e non si aspetta esperienza di lavoro.
 
-## Provarlo subito (chat da terminale)
+## Provarlo subito (colloquio a voce da terminale)
 
 Servono il [.NET 8 SDK](https://dotnet.microsoft.com/download) e una chiave API di
 [Google AI Studio](https://aistudio.google.com/app/apikey).
@@ -35,9 +35,15 @@ Servono il [.NET 8 SDK](https://dotnet.microsoft.com/download) e una chiave API 
    ```bash
    dotnet run --project harness/cli -- chat
    ```
-4. Scegli il percorso, usa il profilo di esempio o incolla il tuo CV, rispondi alle domande.
-   Scrivi `/fine` per interrompere. Alla fine il feedback viene salvato in
-   `harness/runs/<data>-feedback.md` insieme alla trascrizione.
+4. Scegli il percorso, usa il profilo di esempio o incolla il tuo CV, poi rispondi **a voce**:
+   premi Invio, parla, premi di nuovo Invio quando hai finito. La risposta viene trascritta da
+   Gemini e la recruiter risponde con la voce sintetica di Windows (serve una voce italiana,
+   per esempio Microsoft Elsa, già presente nelle installazioni in italiano).
+   Se il microfono dà problemi puoi sempre scrivere la risposta e premere Invio; con
+   `chat --testo` il colloquio è solo scritto. Scrivi `/fine` per interrompere.
+   Alla fine il feedback viene salvato in `harness/runs/<data>-feedback.md` insieme alla trascrizione.
+5. Prima di una demo: `dotnet run --project harness/cli -- prova-voce` controlla voce, microfono
+   e trascrizione.
 
 Dettagli su comandi, test e valutazioni: [`harness/README.md`](harness/README.md).
 
@@ -47,8 +53,10 @@ Il CV e le risposte vengono inviati a Google Gemini per generare il colloquio e 
 Prima dell'invio la harness oscura email, numeri di telefono, codice fiscale e IBAN
 (`harness/config/guardrails.yaml`). La recruiter non fa domande vietate nei colloqui di lavoro
 (età, figli, religione, salute, politica, origine) e non ripete i dati personali.
-Non inserire nel CV altri dati sensibili. Trascrizioni e feedback restano solo sul computer
-(`harness/runs/`, esclusa da git).
+Non inserire nel CV altri dati sensibili. Le risposte a voce vengono inviate come audio a Gemini
+per la trascrizione: l'oscuramento vale per il testo trascritto, quindi a voce non vanno detti
+dati come telefono o email. L'audio non viene salvato; trascrizioni e feedback restano solo sul
+computer (`harness/runs/`, esclusa da git).
 
 ## Struttura del repository
 
@@ -60,6 +68,7 @@ Non inserire nel CV altri dati sensibili. Trascrizioni e feedback restano solo s
 | [`docs/valutazioni/`](docs/valutazioni/) | Report delle valutazioni con il modello vero |
 | [`docs/flusso-git.md`](docs/flusso-git.md) | Regole di lavoro con Git |
 
-La parte 3D (avatar, voce, animazioni, ambiente in Unity) non è presente nel repository.
+La parte 3D (avatar, animazioni, ambiente in Unity) non è presente nel repository: voce e
+microfono funzionano già da terminale.
 La harness è pronta per essere usata da Unity tramite la libreria `InterviewHarness.Core` e
 il formato di scambio: vedi [Uso da Unity](harness/README.md#uso-da-unity).

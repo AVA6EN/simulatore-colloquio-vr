@@ -10,6 +10,9 @@ namespace InterviewHarness.Llm
     {
         public LlmRole Role { get; set; }
         public string Text { get; set; } = "";
+        /// <summary>Audio allegato al messaggio (es. la risposta del candidato da trascrivere), o null.</summary>
+        public byte[]? Audio { get; set; }
+        public string AudioMimeType { get; set; } = "audio/wav";
 
         public LlmMessage() { }
         public LlmMessage(LlmRole role, string text) { Role = role; Text = text; }

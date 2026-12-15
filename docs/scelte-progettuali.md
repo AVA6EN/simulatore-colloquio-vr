@@ -82,9 +82,26 @@ progetto. La harness produce testo, emozione (8 valori), gesto (10 valori) e int
 trasforma in voce e animazioni. Gli schemi JSON e un test automatico garantiscono che
 documento e codice restino allineati.
 
+## 10. Colloquio a voce
+
+Il colloquio è pensato per essere parlato: la chat scritta è solo la riserva se il microfono non va.
+
+- **Speech to text con Gemini.** Windows non ha un riconoscitore vocale italiano utilizzabile da
+  .NET (`System.Speech` riconosce solo alcune lingue, non l'italiano). Gemini invece accetta audio:
+  la risposta registrata viene trascritta con una richiesta separata e poi trattata come testo.
+  Così restano invariati controlli, oscuramento dei dati, trascrizione salvata e formato di scambio,
+  e si usa un solo fornitore. Costo: una richiesta in più per risposta; prova con una risposta
+  letta di 59 parole: trascrizione identica in 2,4 secondi.
+- **Text to speech con Windows.** La voce di sistema (`System.Speech`, per esempio Microsoft Elsa
+  in italiano) è gratuita, istantanea e non consuma richieste. Le battute sono già brevi (massimo
+  60 parole) proprio perché vengono lette.
+- **Privacy.** L'audio arriva a Gemini senza oscuramento: l'avviso iniziale chiede di non dire a
+  voce dati personali. L'audio non viene salvato.
+
 ## Limiti noti
 
-- La parte 3D (avatar, voce, animazioni) non è nel repository: il simulatore si usa da terminale.
+- La parte 3D (avatar, animazioni) non è nel repository: il simulatore si usa da terminale, a voce.
+- La voce del terminale funziona solo su Windows; su altri sistemi resta la chat scritta.
 - Sul piano gratuito i limiti giornalieri e i tempi di risposta non bastano per un uso in classe:
   serve una chiave a pagamento, oppure vanno accettate attese fino a 10-15 secondi per battuta nelle ore di punta.
 - I casi di valutazione con il candidato simulato variano da un'esecuzione all'altra: un

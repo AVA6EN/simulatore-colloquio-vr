@@ -28,7 +28,16 @@ feedback_max_tokens: 8000
 max_guard_retries: 2
 
 # Tempo massimo complessivo per una battuta, inclusi retry HTTP e rigenerazioni.
-turn_timeout_seconds: 12
+# 20 secondi: con risposte a voce lunghe (~600 parole) una battuta ha richiesto fino a 15 s.
+turn_timeout_seconds: 20
 
 # Lingua del colloquio
 language: it
+
+# Risposte a voce (speech to text): l'audio del microfono viene trascritto da Gemini
+# con una richiesta separata, poi entra nel colloquio come una risposta scritta.
+# transcription_model vuoto = lo stesso modello del colloquio.
+transcription_model: ""
+transcription_effort: low
+transcription_max_tokens: 4000
+transcription_timeout_seconds: 40

@@ -12,8 +12,13 @@ namespace InterviewHarness.Config
         public int TurnMaxTokens { get; set; } = 2000;
         public int FeedbackMaxTokens { get; set; } = 8000;
         public int MaxGuardRetries { get; set; } = 2;
-        public int TurnTimeoutSeconds { get; set; } = 12;
+        public int TurnTimeoutSeconds { get; set; } = 20;
         public string Language { get; set; } = "it";
+        /// <summary>Modello per trascrivere le risposte a voce; vuoto = lo stesso di Model.</summary>
+        public string TranscriptionModel { get; set; } = "";
+        public string TranscriptionEffort { get; set; } = "low";
+        public int TranscriptionMaxTokens { get; set; } = 4000;
+        public int TranscriptionTimeoutSeconds { get; set; } = 40;
     }
 
     /// <summary>Una voce di harness/config/phases.yaml</summary>
