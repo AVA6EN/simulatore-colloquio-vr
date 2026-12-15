@@ -118,9 +118,47 @@ Il colloquio è pensato per essere parlato: la chat scritta è solo la riserva s
   testo della battuta, generato dal modello (al massimo il recruiter ripete il nome del candidato):
   nessun audio e nessun dato del CV.
 
+## 11. Dashboard web locale
+
+Per la demo e per il gruppo le funzioni erano sparse tra comandi, file di configurazione e cartella
+`runs/`. La dashboard (`harness/web`) le raccoglie in una pagina, senza cambiare la CLI.
+
+- **ASP.NET Core nello stesso repository.** La harness è in C#: la dashboard usa direttamente
+  `InterviewHarness.Core`, senza riscrivere niente in un altro linguaggio. Il frontend è HTML, CSS e
+  JavaScript senza passaggio di build e senza librerie esterne o CDN: basta `dotnet run`, nessun
+  Node da installare, e funziona anche offline (tranne le chiamate a Gemini).
+- **Solo locale.** Ascolta su `localhost`, accetta solo host locali, nessun CORS e nessun login:
+  è uno strumento per chi siede al computer, non un servizio da esporre.
+- **Richieste da altri siti rifiutate.** Ascoltare solo su localhost non basta: una qualsiasi pagina
+  web aperta nello stesso browser può inviare richieste a `localhost:5080`. Per questo le richieste che
+  modificano qualcosa devono arrivare dalla dashboard stessa (`Sec-Fetch-Site` same-origin, oppure
+  `Origin` con lo stesso host e porta), altrimenti 403; la trascrizione accetta solo `audio/wav`.
+  Le richieste senza questi header (curl, test) passano, perché non vengono da un browser.
+- **La chiave resta sul server.** `GEMINI_API_KEY` si legge come nella CLI (ambiente o `harness/.env`);
+  la dashboard dice solo se c'è (sì/no). Il browser parla con il server locale, mai con Google:
+  la chiave non compare in risposte, pagine, log o file (un test lo controlla).
+- **Dati inviati a Gemini.** Gli stessi della CLI: le battute e il CV dopo l'oscuramento di email,
+  telefono, codice fiscale e IBAN; l'audio delle risposte a voce per la trascrizione; il testo
+  delle battute della recruiter per la voce. La pagina del nuovo colloquio avvisa che indirizzo e
+  data di nascita NON vengono oscurati e mostra il CV come lo vede il modello.
+- **Microfono e voce nel browser.** L'audio si registra nel browser e si converte in WAV 16 kHz come
+  in CLI; la voce Gemini si suona nel browser, con la sintesi vocale del browser come ultima riserva.
+  Così la dashboard non dipende da NAudio e da Windows.
+- **Modalità demo.** Modello e voce finti per provare e collaudare l'interfaccia senza consumare la
+  quota gratuita (10 richieste TTS al giorno per modello), con una barra che lo dichiara sempre.
+  La voce finta è silenziosa (audio di silenzio lungo quanto la frase) e in demo non si usa la voce
+  del browser. I file salvati in demo sono segnati (`"demo": true`) e la cronologia li nasconde di
+  default quando la dashboard lavora con il modello vero, per non scambiarli per colloqui reali.
+- **La riserva della voce non è un errore.** Quando i modelli TTS sono esauriti il server risponde 200
+  con `{riserva: true}` invece di un codice di errore: è un esito previsto, e il browser lo distingue
+  dall'audio guardando il tipo di contenuto.
+- **Impostazioni modificate senza perdere niente.** `settings.local.yaml` è un file scritto a mano:
+  la dashboard cambia solo le righe delle chiavi che gestisce e lascia commenti e altre chiavi; la
+  prima volta ne salva una copia (`settings.local.yaml.bak`, esclusa da git).
+
 ## Limiti noti
 
-- La parte 3D (avatar, animazioni) non è nel repository: il simulatore si usa da terminale, a voce.
+- La parte 3D (avatar, animazioni) non è nel repository: il simulatore si usa da terminale o dalla dashboard, a voce.
 - La voce del terminale funziona solo su Windows; su altri sistemi resta la chat scritta.
 - Sul piano gratuito i limiti giornalieri e i tempi di risposta non bastano per un uso in classe:
   serve una chiave a pagamento, oppure vanno accettate attese fino a 10-15 secondi per battuta nelle ore di punta.

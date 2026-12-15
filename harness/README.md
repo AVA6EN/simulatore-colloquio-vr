@@ -37,7 +37,8 @@ Formato dei messaggi con Unity: [`docs/formato-scambio.md`](../docs/formato-scam
 | `data/students/` | Un profilo di esempio per percorso (`studente-genai`, `studente-arvr`) |
 | `src/InterviewHarness.Core` | Libreria C# della harness (netstandard2.1, usabile in Unity), incluso il client Gemini |
 | `cli/` | Strumento da terminale: chat di prova, valutazioni, anteprima prompt |
-| `tests/` | Test unitari (modello finto, gratuiti) |
+| `web/` | Dashboard web locale: colloquio a voce o scritto, feedback, cronologia, eval, impostazioni |
+| `tests/` | Test unitari (modello finto, gratuiti) e test della dashboard (`InterviewHarness.Web.Tests`) |
 | `evals/` | Casi di valutazione con il modello vero |
 
 ## Come funziona un turno
@@ -142,11 +143,62 @@ turn_timeout_seconds: 60       # sul gratuito una battuta richiede spesso più d
 Una tornata completa di `eval` (6 casi) usa circa 180 richieste. Sul gratuito Google risponde
 spesso 503 ("high demand"): la harness riprova da sola, rispettando i tempi di attesa indicati da Gemini.
 
+## Dashboard
+
+Una pagina web locale che raccoglie tutte le funzioni della CLI, per fare un colloquio completo
+senza terminale. La CLI resta uguale.
+
+```bash
+dotnet run --project harness/web              # modello vero: serve GEMINI_API_KEY (o harness/.env)
+dotnet run --project harness/web -- --demo    # modalità demo: modello e voce finti, nessuna quota
+```
+
+Poi apri **http://localhost:5080** (porta diversa: `-- --port 5090`; demo anche con `HARNESS_DEMO=1`).
+La dashboard ascolta solo su `localhost`, senza login: non va esposta in rete. Le richieste che
+modificano qualcosa (POST, PUT, DELETE) arrivate da un'altra pagina web aperta nel browser vengono
+rifiutate con 403 (controllo di `Sec-Fetch-Site` e `Origin`); quelle senza questi header (curl, test) passano.
+
+| Pagina | Cosa fa |
+|---|---|
+| Nuovo colloquio | Percorso, profilo di esempio oppure nome e CV (incollato, `.txt`/`.md` o PDF con testo), anteprima del testo come lo vede il modello, voce e microfono sì/no |
+| Colloquio in corso | Conversazione con la recruiter; fasi e domande; per ogni battuta emozione, gesto, intensità, tempo, battuta di riserva o rigenerazione e il JSON `recruiter_turn` per Unity; risposta scritta o a voce (la trascrizione si corregge prima dell'invio); termina o annulla |
+| Feedback | Voto (media pesata della harness), grafico e tabella dei criteri, motivazioni, punti di forza e da migliorare, file `.md` e `.json` da scaricare |
+| Cronologia | I file di `runs/` (colloqui, feedback, eval, Unity) con data e voto; badge "Demo" e filtro "Nascondi demo" (acceso di default fuori dalla demo); dettaglio; cancellazione solo con conferma |
+| Valutazioni | Casi di `evals/cases` o matrice dei percorsi, con stima delle richieste prima di partire, avanzamento e report |
+| Anteprima prompt | Il prompt di sistema per percorso e fase, come `prompt --phase` |
+| Voce e quote | Modelli TTS in uso ed esauriti, prova della voce (una richiesta), richieste Gemini fatte dalla dashboard |
+| Impostazioni | Modello, effort, timeout, modelli e voce TTS, modello di trascrizione: scrive **solo** `config/settings.local.yaml`, riga per riga (commenti e altre chiavi restano); la prima volta che riscrive un file fatto a mano ne salva una copia in `settings.local.yaml.bak` (esclusa da git) |
+
+- **Voce.** Il microfono è quello del browser: l'audio diventa un WAV 16 kHz mono (massimo 5 minuti)
+  e va al server per la trascrizione; un audio muto viene scartato. La recruiter parla con Gemini TTS
+  (stessa rotazione dei modelli della CLI); quando i modelli sono esauriti il server risponde 200 con
+  `{riserva: true}` (non un errore) e il browser legge con la sua voce italiana; se non c'è, restano solo
+  le battute scritte. Ogni passaggio alla riserva si annuncia una volta. In demo la voce del browser non
+  si usa mai, per non produrre suoni.
+- **Modalità demo.** Battute di prova con emozioni e gesti vari, una battuta di riserva, una
+  rigenerazione, un feedback completo e una trascrizione di prova; la voce finta è un audio di
+  silenzio lungo quanto la frase (si provano riproduzione e interruzione senza suoni), e il primo
+  modello TTS "finisce la quota" dopo tre frasi per mostrare la rotazione.
+  Una barra in alto ricorda che è una demo. I file salvati in `runs/` hanno `"demo": true` (e una riga
+  "di prova (demo)" in testa ai Markdown), così in cronologia non si confondono con i colloqui veri.
+- **Salvataggi.** Gli stessi file della CLI (nome con data, ora e decimi di microsecondo, come la CLI:
+  due colloqui nello stesso secondo non si sovrascrivono): `runs/<data>-chat.json` dopo ogni battuta (con lo stato:
+  in corso, concluso, valutato, annullato), `runs/<data>-feedback.md`, `runs/<data>-eval.json` e `.md`.
+- **Limiti.** Un solo colloquio alla volta. Il CV salvato "in questo browser" resta nel
+  `localStorage` del browser (mai nel repository). Il conteggio delle quote vale per l'esecuzione corrente.
+
 ## Test
 
 - **Test unitari** (`tests/`): usano un modello finto, sono gratuiti e verificano la logica
   della harness: configurazione coerente, regole sull'output, oscuramento dei dati, passaggi di
   fase, rigenerazione, battuta di riserva, calcolo del voto, formato dei messaggi per Unity.
+- **Test della dashboard** (`tests/InterviewHarness.Web.Tests`): server in memoria su una copia
+  temporanea della harness, modello e voce finti (nessuna chiamata reale): colloquio completo,
+  feedback ripetibile, 503 → battuta di riserva, nome-file e CV troppo lungo rifiutati, PDF senza
+  testo, impostazioni validate e scritte solo in `settings.local.yaml` (commenti conservati, numeri
+  senza virgolette, copia di sicurezza), chiave mai nelle risposte, rotazione e riserva della voce
+  (200 con JSON), stato della voce di sola lettura, richieste da altri siti rifiutate (403), flag demo
+  nei file, voce demo silenziosa, cronologia con conferma, eval.
 - **Valutazioni** (`evals/`): colloqui completi con il modello vero e aspettative misurabili.
   Vedi [`evals/README.md`](evals/README.md).
 

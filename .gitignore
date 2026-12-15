@@ -4,6 +4,7 @@
 secrets.json
 harness/settings.local.yaml
 harness/config/settings.local.yaml
+harness/config/settings.local.yaml.bak
 
 # ===== .NET / harness C# =====
 bin/
