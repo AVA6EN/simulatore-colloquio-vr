@@ -10,8 +10,10 @@ namespace InterviewHarness.Web.Services;
 /// <summary>Errore con stato HTTP e messaggio leggibile in italiano (mai uno stack trace).</summary>
 public sealed class ApiException : Exception
 {
-    public ApiException(int status, string message) : base(message) { Status = status; }
+    public ApiException(int status, string message, string? field = null) : base(message) { Status = status; Field = field; }
     public int Status { get; }
+    /// <summary>Campo del modulo a cui si riferisce l'errore (la pagina lo mostra lì vicino); null = errore generale.</summary>
+    public string? Field { get; }
 }
 
 public sealed class StartRequest

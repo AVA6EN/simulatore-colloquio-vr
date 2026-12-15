@@ -145,15 +145,40 @@ spesso 503 ("high demand"): la harness riprova da sola, rispettando i tempi di a
 
 ## Dashboard
 
-Una pagina web locale che raccoglie tutte le funzioni della CLI, per fare un colloquio completo
-senza terminale. La CLI resta uguale.
+Una pagina web locale. **Di default è solo la pagina di avvio** del colloquio in Unity: il candidato
+sceglie la posizione, scrive il nome, carica il CV in PDF e preme **Avvia colloquio**; la dashboard
+estrae il testo del CV, scrive `runs/sessione-corrente.json` e lancia la build di Unity, dove si svolge
+tutto il colloquio. Contratto con Unity: [formato di scambio, sezione 7](../docs/formato-scambio.md#7-avvio-dalla-dashboard-argomento--harness-sessione).
 
 ```bash
-dotnet run --project harness/web              # modello vero: serve GEMINI_API_KEY (o harness/.env)
-dotnet run --project harness/web -- --demo    # modalità demo: modello e voce finti, nessuna quota
+dotnet run --project harness/web                          # pagina di avvio: lancia Unity
+dotnet run --project harness/web -- --demo                # Unity simulato: non apre niente, "termina" dopo qualche secondo
+dotnet run --project harness/web -- --strumenti           # anche le pagine per provare la harness senza Unity
+dotnet run --project harness/web -- --demo --strumenti    # strumenti con modello e voce finti
 ```
 
-Poi apri **http://localhost:5080** (porta diversa: `-- --port 5090`; demo anche con `HARNESS_DEMO=1`).
+Poi apri **http://localhost:5080** (porta diversa: `-- --port 5090`; demo anche con `HARNESS_DEMO=1`,
+strumenti con `HARNESS_STRUMENTI=1`). `--demo` da solo **non** mostra gli strumenti.
+
+**Pagina di avvio.**
+- *Percorso dell'applicazione Unity.* La prima volta la pagina dice che manca: apri "Applicazione
+  Unity" e incolla il percorso completo dell'eseguibile della build per PC (per esempio
+  `C:\Colloquio\Colloquio.exe`; le virgolette di "Copia come percorso" vanno bene). Si accettano solo
+  percorsi assoluti a un file `.exe` esistente; il valore va in `config/settings.local.yaml` come
+  `unity_exe` (escluso da git; in `settings.yaml` la chiave è vuota). La variabile `HARNESS_UNITY_EXE`,
+  se c'è, ha la precedenza. Il browser non può scegliere cosa lanciare: l'avvio usa solo questo valore.
+- *CV.* Solo PDF con testo, al massimo 5 MB e 12.000 caratteri estratti; si controlla il tipo vero
+  (intestazione `%PDF`), non solo l'estensione. Scansioni, PDF protetti o rovinati danno un errore
+  sotto il campo. Il testo non finisce nei log né nel repository.
+- *Lancio.* `Colloquio.exe -harness-sessione "<percorso assoluto di runs/sessione-corrente.json>"`,
+  senza shell, nella cartella dell'eseguibile; `GEMINI_API_KEY` (ambiente o `harness/.env`) passa
+  nell'ambiente del processo, mai negli argomenti o nel file. Un solo Unity alla volta: la pagina
+  mostra "Colloquio in corso in Unity…" e torna al modulo quando l'applicazione si chiude.
+  Chiudere la dashboard non chiude Unity.
+
+**Strumenti (`--strumenti`).** Tornano la navigazione laterale e le pagine qui sotto, con la pagina di
+avvio come prima voce. Senza il flag queste API e i loro file non esistono (404).
+
 La dashboard ascolta solo su `localhost`, senza login: non va esposta in rete. Le richieste che
 modificano qualcosa (POST, PUT, DELETE) arrivate da un'altra pagina web aperta nel browser vengono
 rifiutate con 403 (controllo di `Sec-Fetch-Site` e `Origin`); quelle senza questi header (curl, test) passano.

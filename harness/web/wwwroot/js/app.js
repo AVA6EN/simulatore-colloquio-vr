@@ -1,23 +1,22 @@
 // Guscio della dashboard: navigazione per hash, stato generale, avvisi, conferme.
+// Senza --strumenti c'è solo la pagina di avvio di Unity; le altre viste si caricano solo con il flag
+// (il server, senza flag, non le serve nemmeno).
 import { api } from "./api.js";
 import { el, clear, icon } from "./dom.js";
-import * as nuovo from "./views/nuovo.js";
-import * as colloquio from "./views/colloquio.js";
-import * as cronologia from "./views/cronologia.js";
-import * as valutazioni from "./views/valutazioni.js";
-import * as prompt from "./views/prompt.js";
-import * as voce from "./views/voce.js";
-import * as impostazioni from "./views/impostazioni.js";
+import * as avvio from "./views/avvio.js";
 
-const ROUTES = [
-  { id: "nuovo", label: "Nuovo colloquio", icon: "nuovo", view: nuovo, group: "Colloquio" },
-  { id: "colloquio", label: "Colloquio in corso", icon: "colloquio", view: colloquio },
-  { id: "cronologia", label: "Cronologia", icon: "cronologia", view: cronologia, group: "Risultati" },
-  { id: "valutazioni", label: "Valutazioni", icon: "eval", view: valutazioni },
-  { id: "prompt", label: "Anteprima prompt", icon: "prompt", view: prompt, group: "Strumenti" },
-  { id: "voce", label: "Voce e quote", icon: "voce", view: voce },
-  { id: "impostazioni", label: "Impostazioni", icon: "impostazioni", view: impostazioni },
+const LAUNCH = { id: "avvio", label: "Avvio in Unity", icon: "play", view: avvio, group: "Avvio" };
+const TOOL_ROUTES = [
+  { id: "nuovo", label: "Nuovo colloquio", icon: "nuovo", load: () => import("./views/nuovo.js"), group: "Colloquio in chat" },
+  { id: "colloquio", label: "Colloquio in corso", icon: "colloquio", load: () => import("./views/colloquio.js") },
+  { id: "cronologia", label: "Cronologia", icon: "cronologia", load: () => import("./views/cronologia.js"), group: "Risultati" },
+  { id: "valutazioni", label: "Valutazioni", icon: "eval", load: () => import("./views/valutazioni.js") },
+  { id: "prompt", label: "Anteprima prompt", icon: "prompt", load: () => import("./views/prompt.js"), group: "Strumenti" },
+  { id: "voce", label: "Voce e quote", icon: "voce", load: () => import("./views/voce.js") },
+  { id: "impostazioni", label: "Impostazioni", icon: "impostazioni", load: () => import("./views/impostazioni.js") },
 ];
+let ROUTES = [LAUNCH];
+let tools = false;
 
 export const app = {
   status: null,
@@ -56,7 +55,7 @@ function buildNav() {
 }
 
 async function render() {
-  const id = (location.hash.match(/^#\/([a-z]+)/) || [])[1] || (app.interviewActive ? "colloquio" : "nuovo");
+  const id = (location.hash.match(/^#\/([a-z]+)/) || [])[1] || "avvio";
   const route = ROUTES.find((r) => r.id === id) || ROUTES[0];
   for (const link of document.querySelectorAll(".nav-link")) link.removeAttribute("aria-current");
   document.querySelector(`.nav-link[data-route="${route.id}"]`)?.setAttribute("aria-current", "page");
@@ -69,8 +68,10 @@ async function render() {
   const main = clear(document.getElementById("contenuto"));
   const page = el("div", { class: "page" });
   main.append(page);
-  document.title = `${route.label} — Harness colloqui`;
+  document.title = tools ? `${route.label} — Harness colloqui` : "Simulatore di colloquio — avvio";
   try {
+    route.view ??= await route.load();
+    if (token !== navigation) return;
     await route.view.mount(page, app);
   } catch (error) {
     if (token === navigation)
@@ -118,11 +119,25 @@ function confirmDialog({ title, text, ok }) {
   return new Promise((resolve) => dialog.addEventListener("close", () => resolve(dialog.returnValue === "si"), { once: true }));
 }
 
-buildNav();
-await refreshStatus();
-try {
-  const state = await api("/colloquio");
-  app.setInterviewActive(state.attivo && !state.feedback);
-} catch { /* lo stato si rilegge entrando nella pagina */ }
+let launchState = null;
+try { launchState = await api("/avvio/stato"); } catch { /* la pagina di avvio mostra l'errore */ }
+tools = !!launchState?.strumenti;
+document.body.classList.toggle("solo-avvio", !tools);
+if (tools) {
+  ROUTES = [LAUNCH, ...TOOL_ROUTES];
+  buildNav();
+  await refreshStatus();
+  try {
+    const state = await api("/colloquio");
+    app.setInterviewActive(state.attivo && !state.feedback);
+  } catch { /* lo stato si rilegge entrando nella pagina */ }
+} else {
+  document.querySelector(".nav").hidden = true;
+  if (launchState?.demo) {
+    document.body.classList.add("has-demo");
+    document.getElementById("demo-bar").hidden = false;
+    document.getElementById("demo-text").textContent = "Modalità demo: Unity non viene aperto, il colloquio è simulato per pochi secondi.";
+  }
+}
 window.addEventListener("hashchange", render);
 render();

@@ -10,13 +10,15 @@ using InterviewHarness.Web.Services;
 using Microsoft.AspNetCore.Diagnostics;
 
 // Dashboard locale della harness: ascolta solo su localhost, nessun login, nessun CORS.
-// Avvio: dotnet run --project harness/web            (modello vero, serve GEMINI_API_KEY)
-//        dotnet run --project harness/web -- --demo  (modello e voce finti, nessuna quota)
+// Avvio: dotnet run --project harness/web                 (pagina di avvio: lancia l'applicazione Unity)
+//        dotnet run --project harness/web -- --demo       (Unity simulato, modello e voce finti, nessuna quota)
+//        dotnet run --project harness/web -- --strumenti  (anche le pagine per provare la harness senza Unity)
 bool demo = args.Contains("--demo") || Environment.GetEnvironmentVariable("HARNESS_DEMO") == "1";
+bool tools = args.Contains("--strumenti") || Environment.GetEnvironmentVariable("HARNESS_STRUMENTI") == "1";
 int port = 5080;
 for (int i = 0; i < args.Length - 1; i++)
     if (args[i] == "--port" && int.TryParse(args[i + 1], out int p) && p is > 1023 and < 65536) port = p;
-var hostArgs = args.Where((a, i) => a != "--demo" && a != "--port" && (i == 0 || args[i - 1] != "--port")).ToArray();
+var hostArgs = args.Where((a, i) => a != "--demo" && a != "--strumenti" && a != "--port" && (i == 0 || args[i - 1] != "--port")).ToArray();
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
@@ -36,12 +38,19 @@ builder.Services.AddSingleton(_ => new HarnessHostOptions
 {
     RootDir = FindRoot(),
     Demo = demo,
+    Tools = tools,
 });
 builder.Services.AddSingleton<HarnessHost>();
 builder.Services.AddSingleton<RunsStore>();
 builder.Services.AddSingleton<InterviewService>();
 builder.Services.AddSingleton<EvalService>();
 builder.Services.AddSingleton<SettingsService>();
+builder.Services.AddSingleton<IUnityLauncher>(services =>
+{
+    var options = services.GetRequiredService<HarnessHostOptions>();
+    return options.Demo ? new DemoUnityLauncher(options.DemoUnityDuration) : new ProcessUnityLauncher();
+});
+builder.Services.AddSingleton<UnityStartService>();
 
 var app = builder.Build();
 
@@ -49,6 +58,7 @@ var app = builder.Build();
 app.UseExceptionHandler(errors => errors.Run(async context =>
 {
     var error = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+    string? field = (error as ApiException)?.Field;
     (int status, string message) = error switch
     {
         ApiException api => (api.Status, api.Message),
@@ -61,7 +71,7 @@ app.UseExceptionHandler(errors => errors.Run(async context =>
     if (status == 500)
         app.Logger.LogError("Errore interno: {Type} {Message}", error?.GetType().Name, error?.Message);
     context.Response.StatusCode = status;
-    await context.Response.WriteAsJsonAsync(new { errore = message });
+    await context.Response.WriteAsJsonAsync(new { errore = message, campo = field });
 }));
 
 app.Use(async (context, next) =>
@@ -85,6 +95,20 @@ app.Use(async (context, next) =>
     {
         context.Response.StatusCode = 403;
         await context.Response.WriteAsJsonAsync(new { errore = "Richiesta rifiutata: arriva da un'altra pagina web. Usa la dashboard su http://localhost." });
+        return;
+    }
+    await next();
+});
+
+// Senza --strumenti la dashboard è solo la pagina di avvio: il resto dell'API e le altre viste non esistono.
+app.Use(async (context, next) =>
+{
+    var options = context.RequestServices.GetRequiredService<HarnessHostOptions>();
+    if (!options.Tools && !AvailableWithoutTools(context.Request.Path))
+    {
+        context.Response.StatusCode = 404;
+        if (context.Request.Path.StartsWithSegments("/api"))
+            await context.Response.WriteAsJsonAsync(new { errore = "Indirizzo dell'API non trovato." });
         return;
     }
     await next();
@@ -129,6 +153,11 @@ api.MapGet("/percorsi", (HarnessHost host) =>
         oscurati = config.Guardrails.PiiRedaction.Select(r => r.Id),
     };
 });
+
+// ---- Avvio dell'applicazione Unity ------------------------------------------------------------
+api.MapGet("/avvio/stato", (UnityStartService launcher) => launcher.State());
+api.MapPost("/avvio", (HttpRequest request, UnityStartService launcher) => launcher.StartAsync(request)).DisableAntiforgery();
+api.MapPut("/avvio/unity", (UnityExe body, UnityStartService launcher) => launcher.SaveExe(body.Percorso));
 
 // ---- CV ---------------------------------------------------------------------------------------
 api.MapPost("/cv/estrai", async (HttpRequest request) =>
@@ -279,7 +308,10 @@ api.MapFallback(() => Results.Json(new { errore = "Indirizzo dell'API non trovat
 var harnessHost = app.Services.GetRequiredService<HarnessHost>();
 app.Lifetime.ApplicationStarted.Register(() =>
 {
-    Console.WriteLine($"Dashboard della harness: http://localhost:{port}" + (harnessHost.Demo ? "  (MODALITÀ DEMO: modello e voce finti)" : ""));
+    Console.WriteLine($"Dashboard della harness: http://localhost:{port}" + (harnessHost.Demo ? "  (MODALITÀ DEMO: Unity simulato, modello e voce finti)" : ""));
+    Console.WriteLine(harnessHost.Options.Tools
+        ? "Strumenti attivi: colloquio in chat, cronologia, valutazioni, prompt, voce, impostazioni."
+        : "Pagina di avvio di Unity. Per le pagine di prova della harness avvia con --strumenti.");
     if (!harnessHost.CanCallModel) Console.WriteLine(HarnessHost.MissingKeyMessage);
 });
 app.Run();
@@ -292,6 +324,17 @@ public partial class Program
         try { return HarnessConfig.FindHarnessRoot(Directory.GetCurrentDirectory()); }
         catch (HarnessException) { return HarnessConfig.FindHarnessRoot(AppContext.BaseDirectory); }
     }
+
+    /// <summary>Senza --strumenti: pagina di avvio, i suoi file e le API /api/percorsi e /api/avvio*.</summary>
+    public static bool AvailableWithoutTools(PathString path)
+    {
+        if (path.StartsWithSegments("/api"))
+            return path.Equals("/api/percorsi", StringComparison.OrdinalIgnoreCase) || path.StartsWithSegments("/api/avvio");
+        if (path.StartsWithSegments("/js/views")) return path.Equals("/js/views/avvio.js", StringComparison.OrdinalIgnoreCase);
+        return !ToolsOnlyFiles.Any(file => path.Equals(file, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static readonly string[] ToolsOnlyFiles = { "/js/audio.js", "/js/recorder-worklet.js" };
 
     public const string VoiceSample = "Ciao, sono la voce del recruiter. Se mi senti bene, la sintesi vocale funziona.";
 
@@ -315,5 +358,6 @@ public partial class Program
 }
 
 public sealed record CvText(string? Testo);
+public sealed record UnityExe(string? Percorso);
 public sealed record SpeechRequest(int Turno, bool Prova);
 public sealed record EvalStart(string? Caso, bool Matrice);

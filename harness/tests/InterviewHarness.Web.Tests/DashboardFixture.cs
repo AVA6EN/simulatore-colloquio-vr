@@ -25,7 +25,8 @@ public sealed class Dashboard : IDisposable
     public HttpClient Http { get; }
 
     public Dashboard(bool demo = true, bool withKey = false, HttpMessageHandler? llm = null, HttpMessageHandler? tts = null,
-                     string? localSettings = null)
+                     string? localSettings = null, bool tools = true, IUnityLauncher? launcher = null,
+                     TimeSpan? demoUnityDuration = null)
     {
         Root = Path.Combine(Path.GetTempPath(), "harness-dashboard-test-" + Guid.NewGuid().ToString("N"));
         string source = HarnessConfig.FindHarnessRoot(AppContext.BaseDirectory);
@@ -42,9 +43,16 @@ public sealed class Dashboard : IDisposable
             ApiKeyOverride = withKey ? SecretKey : null,
             LlmHandler = llm,
             TtsHandler = tts,
+            Tools = tools,
+            ReadUnityExeFromEnvironment = false,
+            DemoUnityDuration = demoUnityDuration ?? TimeSpan.FromSeconds(8),
         };
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-            builder.ConfigureTestServices(services => services.AddSingleton(options)));
+            builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton(options);
+                if (launcher != null) services.AddSingleton(launcher);
+            }));
         Http = _factory.CreateClient();
     }
 

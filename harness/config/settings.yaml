@@ -62,3 +62,9 @@ tts_models:
 tts_voice: Sulafat
 # Tempo massimo per ricevere l'audio di una battuta (misurati 3-4 s per una battuta di 11 s).
 tts_timeout_seconds: 60
+
+# Applicazione Unity lanciata dalla pagina di avvio della dashboard (pulsante "Avvia colloquio"):
+# percorso completo dell'eseguibile della build per PC, per esempio C:\Colloquio\Colloquio.exe.
+# Vuoto qui: ognuno lo imposta sul proprio computer dalla pagina di avvio (finisce in
+# settings.local.yaml, escluso da git) oppure con la variabile HARNESS_UNITY_EXE, che ha la precedenza.
+unity_exe: ""
