@@ -100,8 +100,13 @@ sealed class VoiceChat : IDisposable
         }
 
         if (tts is GeminiTextToSpeech gemini)
-            Note($"Voce del recruiter: Gemini {gemini.Voice} ({gemini.Model})" +
+        {
+            int others = gemini.Models.Count - 1;
+            Note($"Voce del recruiter: Gemini {gemini.Voice} ({gemini.Model}" +
+                 (others > 0 ? $", poi altri {others} modelli a rotazione)" : ")") +
                  (synthName != null ? $", riserva: {synthName}." : ", senza voce di Windows di riserva."));
+            gemini.ModelChanged += (model, reason) => Note($"\nVoce Gemini: uso {model} ({reason}).");
+        }
         else if (synthName != null)
             Note($"Voce del recruiter: {synthName} (Windows).");
         else

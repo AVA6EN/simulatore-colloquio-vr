@@ -98,9 +98,19 @@ Il colloquio è pensato per essere parlato: la chat scritta è solo la riserva s
   da Gemini TTS (`gemini-3.8-flash-lite-tts`, voce Sulafat, calda): stesso fornitore e stessa chiave,
   nessun servizio in più. Costo: una richiesta in più per battuta (circa 11 a colloquio, circa 30 in più
   contando anche le trascrizioni); latenza misurata 3-4 secondi per una battuta di 11 secondi, nascosta in parte
-  perché l'audio si scarica mentre il testo è già a schermo. La voce di Windows resta come riserva:
-  se Gemini dà errore, va in timeout o la quota è finita, la harness avvisa una volta e passa a Windows
-  per il resto della sessione, così il colloquio non si ferma mai; senza voce resta il testo.
+  perché l'audio si scarica mentre il testo è già a schermo.
+- **Rotazione dei modelli TTS.** Nella prima prova vera (15/12) la voce è passata a Windows al terzo
+  turno: sul piano gratuito ogni modello TTS ha solo 10 richieste al giorno per progetto (errore 429
+  con quotaId `GenerateRequestsPerDayPerProjectPerModel-FreeTier`), meno delle circa 11 di un colloquio.
+  La quota però è per modello, quindi la harness usa a rotazione quattro modelli TTS che accettano la
+  stessa richiesta e la stessa voce (`gemini-3.8-flash-lite-tts`, `gemini-3.8-flash-tts`,
+  `gemini-3.1-flash-tts-preview`, `gemini-2.5-flash-preview-tts`): circa 40 battute al giorno.
+  Un 429 giornaliero (quotaId o messaggio "per day", o un'attesa di ore) o un 404 segna il modello come
+  esaurito per il resto della sessione; un 429 al minuto (attesa di pochi secondi) si riprova sullo stesso.
+  Con la chiave a pagamento i limiti si alzano e il codice non cambia: si usa sempre il primo modello.
+- **Windows come ultima riserva.** Se tutti i modelli sono esauriti, o Gemini dà altri errori o va in
+  timeout, la harness avvisa una volta e passa alla voce di Windows per il resto della sessione,
+  così il colloquio non si ferma mai; senza voce resta il testo.
   Al modello si manda solo la frase da leggere, senza note di regia, che fanno cambiare la voce.
   Le battute sono già brevi (massimo 60 parole) proprio perché vengono lette.
 - **Privacy.** L'audio arriva a Gemini senza oscuramento: l'avviso iniziale chiede di non dire a

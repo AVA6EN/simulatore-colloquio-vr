@@ -180,7 +180,7 @@ static class Commands
         {
             // Solo sintesi: salva il WAV di Gemini senza usare casse né microfono.
             using var gemini = CreateTextToSpeech(config) as InterviewHarness.Speech.GeminiTextToSpeech
-                ?? throw new HarnessException("tts_model è vuoto in settings.yaml: la voce Gemini è disattivata.");
+                ?? throw new HarnessException("tts_models è vuoto in settings.yaml: la voce Gemini è disattivata.");
             var watch = System.Diagnostics.Stopwatch.StartNew();
             byte[] wav = await Waiting(() => gemini.SynthesizeAsync(sample), "sto generando la voce");
             File.WriteAllBytes(opts.Positional, wav);
@@ -328,12 +328,13 @@ static class Commands
     private static InterviewHarness.Llm.ILlmClient CreateClient(HarnessConfig config) =>
         new InterviewHarness.Llm.GeminiLlmClient(ApiKey(config));
 
-    /// <summary>Voce Gemini del recruiter; null se tts_model è vuoto (si usa la voce di Windows).</summary>
+    /// <summary>Voce Gemini del recruiter, con i modelli a rotazione; null se non ce ne sono (si usa la voce di Windows).</summary>
     private static InterviewHarness.Speech.ITextToSpeech? CreateTextToSpeech(HarnessConfig config)
     {
         var s = config.Settings;
-        if (string.IsNullOrWhiteSpace(s.TtsModel)) return null;
-        return new InterviewHarness.Speech.GeminiTextToSpeech(ApiKey(config), s.TtsModel, s.TtsVoice,
+        var models = s.EffectiveTtsModels();
+        if (models.Count == 0) return null;
+        return new InterviewHarness.Speech.GeminiTextToSpeech(ApiKey(config), models, s.TtsVoice,
             TimeSpan.FromSeconds(s.TtsTimeoutSeconds));
     }
 
@@ -525,8 +526,14 @@ static class Menu
         if (choice == 0)
             return SessionSetup.FromProfile(config, start, config.LoadStudent(position.ExampleStudent));
 
-        Console.Write("\nCome ti chiami? ");
-        string name = (Console.ReadLine() ?? "").Trim();
+        string name;
+        while (true)
+        {
+            Console.Write("\nCome ti chiami? ");
+            name = (Console.ReadLine() ?? "").Trim();
+            if (!InterviewHarness.Session.SessionSetup.LooksLikePath(name)) break;
+            Console.WriteLine("Sembra un percorso o un file, non un nome: scrivi solo il tuo nome (il CV lo chiedo subito dopo).");
+        }
         while (true)
         {
             try

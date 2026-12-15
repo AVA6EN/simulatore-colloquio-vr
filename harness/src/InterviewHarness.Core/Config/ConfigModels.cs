@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace InterviewHarness.Config
 {
@@ -19,8 +20,21 @@ namespace InterviewHarness.Config
         public string TranscriptionEffort { get; set; } = "low";
         public int TranscriptionMaxTokens { get; set; } = 4000;
         public int TranscriptionTimeoutSeconds { get; set; } = 40;
-        /// <summary>Modello Gemini per la voce del recruiter (text to speech); vuoto = voce di Windows.</summary>
-        public string TtsModel { get; set; } = "gemini-3.8-flash-lite-tts";
+        /// <summary>
+        /// Modelli Gemini per la voce del recruiter, in ordine: quando uno finisce la quota del giorno
+        /// si passa al successivo. Vuoto = si usa TtsModel; vuoti entrambi = voce di Windows.
+        /// </summary>
+        public List<string> TtsModels { get; set; } = new List<string>();
+        /// <summary>Modello singolo (compatibilità con la configurazione precedente a tts_models).</summary>
+        public string TtsModel { get; set; } = "";
+
+        /// <summary>I modelli della voce da usare: tts_models, oppure tts_model, oppure nessuno.</summary>
+        public List<string> EffectiveTtsModels()
+        {
+            var models = (TtsModels ?? new List<string>()).Where(m => !string.IsNullOrWhiteSpace(m)).Select(m => m.Trim()).ToList();
+            if (models.Count == 0 && !string.IsNullOrWhiteSpace(TtsModel)) models.Add(TtsModel.Trim());
+            return models;
+        }
         /// <summary>Voce predefinita di Gemini, es. Sulafat.</summary>
         public string TtsVoice { get; set; } = "Sulafat";
         public int TtsTimeoutSeconds { get; set; } = 60;

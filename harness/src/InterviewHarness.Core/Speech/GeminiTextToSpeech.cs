@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -23,6 +25,11 @@ namespace InterviewHarness.Speech
     /// Text to speech con Gemini (modelli "-tts" su generateContent, responseModalities AUDIO).
     /// Stessa chiave GEMINI_API_KEY della harness. Usa solo HttpClient e Newtonsoft.Json, come GeminiLlmClient.
     /// Viene inviato solo il testo del recruiter (generato dal modello), mai l'audio o i dati del candidato.
+    ///
+    /// Rotazione dei modelli: sul piano gratuito ogni modello TTS ha una quota giornaliera propria
+    /// (10 richieste al giorno). Quando un modello finisce la quota del giorno (o non esiste, 404)
+    /// viene segnato come esaurito per il resto della sessione e si passa al successivo dell'elenco,
+    /// con la stessa voce. Solo quando sono esauriti tutti SynthesizeAsync dà errore (e chi chiama passa alla riserva).
     /// </summary>
     public sealed class GeminiTextToSpeech : ITextToSpeech, IDisposable
     {
@@ -30,28 +37,51 @@ namespace InterviewHarness.Speech
         public const int DefaultSampleRate = 24000;
 
         /// <summary>
-        /// Oltre questa attesa non si riprova: la voce serve subito, e un 429 con un'attesa lunga
-        /// (quota giornaliera esaurita) va trattato come un errore per passare alla voce di riserva.
+        /// Oltre questa attesa non si riprova lo stesso modello: la voce serve subito,
+        /// quindi si prova il modello successivo (senza segnare come esaurito quello attuale).
         /// </summary>
         private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(5);
+
+        /// <summary>Un 429 che chiede di aspettare più di così è la quota giornaliera, non quella al minuto.</summary>
+        private static readonly TimeSpan DailyQuotaDelay = TimeSpan.FromMinutes(5);
         private const int MaxRetries = 2;
 
         private readonly HttpClient _http;
         private readonly bool _ownsHttp;
         private readonly string _apiKey;
         private readonly string _baseUrl;
+        private readonly string[] _models;
+        private readonly bool[] _exhausted;
+        private readonly object _gate = new object();
+        private int _active;
 
-        public string Model { get; }
+        /// <summary>Modelli nell'ordine in cui vengono provati; il primo è il predefinito.</summary>
+        public IReadOnlyList<string> Models => _models;
+        /// <summary>Il modello in uso (l'ultimo che ha risposto, all'inizio il primo dell'elenco).</summary>
+        public string Model { get { lock (_gate) return _models[_active]; } }
         public string Voice { get; }
         public TimeSpan Timeout { get; }
 
+        /// <summary>
+        /// Avviso quando la voce passa a un altro modello: (nuovo modello, motivo). Una sola volta per cambio.
+        /// </summary>
+        public event Action<string, string>? ModelChanged;
+
         public GeminiTextToSpeech(string apiKey, string model, string voice, TimeSpan timeout,
+                                  HttpClient? http = null, string baseUrl = GeminiLlmClient.DefaultBaseUrl)
+            : this(apiKey, new[] { model }, voice, timeout, http, baseUrl)
+        {
+        }
+
+        public GeminiTextToSpeech(string apiKey, IEnumerable<string> models, string voice, TimeSpan timeout,
                                   HttpClient? http = null, string baseUrl = GeminiLlmClient.DefaultBaseUrl)
         {
             if (string.IsNullOrWhiteSpace(apiKey)) throw new HarnessException("Chiave API Gemini mancante.");
-            if (string.IsNullOrWhiteSpace(model)) throw new HarnessException("Modello per la voce (tts_model) mancante.");
+            _models = (models ?? Enumerable.Empty<string>()).Where(m => !string.IsNullOrWhiteSpace(m))
+                                                            .Select(m => m.Trim()).Distinct().ToArray();
+            if (_models.Length == 0) throw new HarnessException("Nessun modello per la voce (tts_models) indicato.");
+            _exhausted = new bool[_models.Length];
             _apiKey = apiKey;
-            Model = model;
             Voice = voice ?? "";
             Timeout = timeout;
             _baseUrl = baseUrl.TrimEnd('/');
@@ -59,39 +89,43 @@ namespace InterviewHarness.Speech
             _http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(90) };
         }
 
+        /// <summary>True se il modello è stato segnato come esaurito (quota del giorno finita o inesistente).</summary>
+        public bool IsExhausted(string model)
+        {
+            int i = Array.IndexOf(_models, model);
+            lock (_gate) return i >= 0 && _exhausted[i];
+        }
+
         public async Task<byte[]> SynthesizeAsync(string text, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("Testo vuoto.", nameof(text));
             string body = BuildRequestBody(text, Voice).ToString(Formatting.None);
-            string url = $"{_baseUrl}/models/{Uri.EscapeDataString(Model)}:generateContent";
 
             using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
             {
                 timeout.CancelAfter(Timeout);
                 try
                 {
-                    for (int attempt = 0; ; attempt++)
+                    var problems = new List<string>();
+                    for (int i = 0; i < _models.Length; i++)
                     {
-                        using (var message = new HttpRequestMessage(HttpMethod.Post, url))
+                        lock (_gate) if (_exhausted[i]) continue;
+                        var attempt = await TryModelAsync(_models[i], body, timeout.Token).ConfigureAwait(false);
+                        if (attempt.Audio != null)
                         {
-                            message.Headers.Add("x-goog-api-key", _apiKey);
-                            message.Content = new StringContent(body, Encoding.UTF8, "application/json");
-                            using (var response = await _http.SendAsync(message, timeout.Token).ConfigureAwait(false))
-                            {
-                                string json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                                if (response.IsSuccessStatusCode) return ParseAudio(json);
-
-                                var delay = GeminiLlmClient.RetryDelay(json, attempt);
-                                if (GeminiLlmClient.IsRetryable(response.StatusCode) && attempt < MaxRetries && delay <= MaxRetryDelay)
-                                {
-                                    await Task.Delay(delay, timeout.Token).ConfigureAwait(false);
-                                    continue;
-                                }
-                                throw new HarnessException(
-                                    $"Errore Gemini {(int)response.StatusCode} (voce): {GeminiLlmClient.ErrorMessage(response.StatusCode, json)}");
-                            }
+                            Activate(i, problems);
+                            return attempt.Audio;
                         }
+                        if (attempt.Exhausted) lock (_gate) _exhausted[i] = true;
+                        if (attempt.Fatal) throw new HarnessException(attempt.Problem);
+                        problems.Add($"{_models[i]}: {attempt.Problem}");
                     }
+                    bool allExhausted;
+                    lock (_gate) allExhausted = _exhausted.All(e => e);
+                    if (allExhausted)
+                        throw new HarnessException("Errore Gemini 429 (voce): quota giornaliera finita su tutti i modelli della voce" +
+                                                   (problems.Count > 0 ? $" ({string.Join("; ", problems)})" : "") + ".");
+                    throw new HarnessException("Nessun modello della voce ha risposto: " + string.Join("; ", problems) + ".");
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
@@ -102,6 +136,98 @@ namespace InterviewHarness.Speech
                     throw new HarnessException("Voce Gemini non raggiungibile: connessione al servizio non disponibile.", ex);
                 }
             }
+        }
+
+        private sealed class Attempt
+        {
+            public byte[]? Audio;
+            public bool Exhausted;   // da non riprovare per il resto della sessione
+            public bool Fatal;       // inutile provare altri modelli (chiave non valida)
+            public string Problem = "";
+        }
+
+        /// <summary>Un modello: riprova i limiti al minuto con attese brevi e i 5xx, poi rinuncia.</summary>
+        private async Task<Attempt> TryModelAsync(string model, string body, CancellationToken ct)
+        {
+            string url = $"{_baseUrl}/models/{Uri.EscapeDataString(model)}:generateContent";
+            for (int attempt = 0; ; attempt++)
+            {
+                using (var message = new HttpRequestMessage(HttpMethod.Post, url))
+                {
+                    message.Headers.Add("x-goog-api-key", _apiKey);
+                    message.Content = new StringContent(body, Encoding.UTF8, "application/json");
+                    using (var response = await _http.SendAsync(message, ct).ConfigureAwait(false))
+                    {
+                        string json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                        var status = response.StatusCode;
+                        if (response.IsSuccessStatusCode)
+                        {
+                            try { return new Attempt { Audio = ParseAudio(json) }; }
+                            catch (HarnessException ex) { return new Attempt { Problem = ex.Message }; }
+                        }
+
+                        string problem = $"errore {(int)status}, {GeminiLlmClient.ErrorMessage(status, json)}";
+                        if (status == (HttpStatusCode)429 && IsDailyQuota(json))
+                            return new Attempt { Exhausted = true, Problem = "quota giornaliera finita" };
+                        if (status == HttpStatusCode.NotFound)
+                            return new Attempt { Exhausted = true, Problem = "modello non disponibile (404)" };
+                        if (status == HttpStatusCode.Unauthorized || status == HttpStatusCode.Forbidden ||
+                            (status == HttpStatusCode.BadRequest && GeminiLlmClient.ErrorMessage(status, json).Contains("Chiave")))
+                            return new Attempt { Fatal = true, Problem = $"Errore Gemini {(int)status} (voce): {GeminiLlmClient.ErrorMessage(status, json)}" };
+
+                        var delay = GeminiLlmClient.RetryDelay(json, attempt);
+                        if (GeminiLlmClient.IsRetryable(status) && attempt < MaxRetries && delay <= MaxRetryDelay)
+                        {
+                            await Task.Delay(delay, ct).ConfigureAwait(false);
+                            continue;
+                        }
+                        return new Attempt { Problem = problem };
+                    }
+                }
+            }
+        }
+
+        /// <summary>Segna il modello come quello in uso; se è cambiato, avvisa una volta.</summary>
+        private void Activate(int index, List<string> problems)
+        {
+            lock (_gate)
+            {
+                if (index == _active) return;
+                _active = index;
+            }
+            string reason = problems.Count > 0 ? string.Join("; ", problems) : "modello precedente non disponibile";
+            ModelChanged?.Invoke(_models[index], reason);
+        }
+
+        /// <summary>
+        /// Distingue la quota giornaliera (modello esaurito fino a domani) dal limite al minuto:
+        /// quotaId o messaggio "per day", oppure un retryDelay di più di qualche minuto (pubblico per i test).
+        /// </summary>
+        public static bool IsDailyQuota(string errorBody)
+        {
+            JObject error;
+            try { error = JObject.Parse(errorBody)["error"] as JObject ?? new JObject(); }
+            catch (JsonException) { return false; }
+
+            string message = (string?)error["message"] ?? "";
+            if (message.IndexOf("per day", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                message.IndexOf("PerDay", StringComparison.Ordinal) >= 0)
+                return true;
+
+            foreach (var detail in (error["details"] as JArray)?.OfType<JObject>() ?? Enumerable.Empty<JObject>())
+            {
+                foreach (var violation in (detail["violations"] as JArray)?.OfType<JObject>() ?? Enumerable.Empty<JObject>())
+                {
+                    string quotaId = (string?)violation["quotaId"] ?? "";
+                    if (quotaId.IndexOf("PerDay", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                }
+                string hint = (string?)detail["retryDelay"] ?? "";
+                if (hint.EndsWith("s", StringComparison.Ordinal) &&
+                    double.TryParse(hint.Substring(0, hint.Length - 1), NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) &&
+                    TimeSpan.FromSeconds(seconds) > DailyQuotaDelay)
+                    return true;
+            }
+            return false;
         }
 
         /// <summary>Corpo della richiesta: solo il testo da leggere, nessuna nota di regia (pubblico per i test).</summary>

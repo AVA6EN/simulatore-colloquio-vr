@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using InterviewHarness.Config;
 using InterviewHarness.Exchange;
 
@@ -35,6 +36,20 @@ namespace InterviewHarness.Session
                 Course = start.StudentProfile.Course,
                 Cv = start.StudentProfile.Cv,
             });
+        }
+
+        /// <summary>
+        /// True se il "nome" inserito sembra un percorso o un file (es. il CV incollato alla domanda sbagliata):
+        /// contiene \ o /, ha i due punti dopo una lettera (C:) o finisce in .txt, .md o .pdf.
+        /// </summary>
+        public static bool LooksLikePath(string? name)
+        {
+            string value = (name ?? "").Trim().Trim('"', '\'');
+            if (value.Length == 0) return false;
+            if (value.IndexOf('\\') >= 0 || value.IndexOf('/') >= 0) return true;
+            for (int i = 1; i < value.Length; i++)
+                if (value[i] == ':' && char.IsLetter(value[i - 1])) return true;
+            return new[] { ".txt", ".md", ".pdf" }.Any(ext => value.EndsWith(ext, StringComparison.OrdinalIgnoreCase));
         }
 
         public static SessionSetup FromProfile(HarnessConfig config, SessionStart start, StudentProfile profile)

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using InterviewHarness.Config;
 using InterviewHarness.Speech;
 using Newtonsoft.Json.Linq;
 using Xunit;
@@ -186,5 +187,136 @@ public class TextToSpeechTests
         Assert.Equal(24000, rate);
         Assert.Equal(1, channels);
         Assert.Throws<HarnessException>(() => Wav.ReadPcm16(new byte[] { 1, 2, 3 }));
+    }
+
+    // ---- Rotazione dei modelli (quota giornaliera per modello sul piano gratuito) ----
+
+    private static readonly string[] Rotation =
+        { "gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts" };
+
+    /// <summary>Il 429 della quota giornaliera, come lo restituisce Gemini sul piano gratuito.</summary>
+    private const string DailyQuota = """
+        {"error":{"code":429,"message":"You exceeded your current quota. Quota exceeded for metric: generate_content_free_tier_requests, limit: 10, model: x. Generate content requests per day limit exceeded on Free Tier.","status":"RESOURCE_EXHAUSTED",
+         "details":[{"@type":"type.googleapis.com/google.rpc.QuotaFailure","violations":[{"quotaMetric":"generativelanguage.googleapis.com/generate_content_free_tier_requests","quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]},
+                    {"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"43521s"}]}}
+        """;
+
+    private const string MinuteQuota =
+        "{\"error\":{\"code\":429,\"message\":\"Resource exhausted\",\"details\":[{\"retryDelay\":\"0.5s\"}]}}";
+
+    private static (GeminiTextToSpeech Tts, List<string> Changes) Rotating(FakeHandler handler)
+    {
+        var tts = new GeminiTextToSpeech("k", Rotation, "Sulafat", TimeSpan.FromSeconds(30), new HttpClient(handler));
+        var changes = new List<string>();
+        tts.ModelChanged += (model, _) => changes.Add(model);
+        return (tts, changes);
+    }
+
+    private static string ModelOf((HttpRequestMessage request, string body) sent) =>
+        sent.request.RequestUri!.AbsolutePath.Split('/').Last().Split(':')[0];
+
+    private static string Ok() => AudioResponse(Wav.FromPcm16(new byte[48], 24000), "audio/wav");
+
+    [Fact]
+    public void QuotaGiornaliera_RiconosciutaDaQuotaIdMessaggioORetryLungo()
+    {
+        Assert.True(GeminiTextToSpeech.IsDailyQuota(DailyQuota));
+        Assert.True(GeminiTextToSpeech.IsDailyQuota("{\"error\":{\"message\":\"x\",\"details\":[{\"retryDelay\":\"40000s\"}]}}"));
+        Assert.True(GeminiTextToSpeech.IsDailyQuota("{\"error\":{\"message\":\"requests per day exceeded\"}}"));
+        Assert.False(GeminiTextToSpeech.IsDailyQuota(MinuteQuota));
+        Assert.False(GeminiTextToSpeech.IsDailyQuota("non json"));
+    }
+
+    [Fact]
+    public async Task Rotazione_QuotaGiornalieraSulPrimo_UsaIlSecondoENonRichiamaIlPrimo()
+    {
+        var handler = new FakeHandler(
+            (HttpStatusCode.TooManyRequests, DailyQuota),
+            (HttpStatusCode.OK, Ok()),
+            (HttpStatusCode.OK, Ok()),
+            (HttpStatusCode.OK, Ok()));
+        var (tts, changes) = Rotating(handler);
+
+        await tts.SynthesizeAsync("prima battuta");
+        await tts.SynthesizeAsync("seconda battuta");
+        await tts.SynthesizeAsync("terza battuta");
+
+        Assert.Equal(new[] { Rotation[0], Rotation[1], Rotation[1], Rotation[1] }, handler.Requests.Select(ModelOf));
+        Assert.True(tts.IsExhausted(Rotation[0]));
+        Assert.Equal(Rotation[1], tts.Model);
+        Assert.Equal(new[] { Rotation[1] }, changes);   // un solo avviso di cambio modello
+        Assert.Contains("Sulafat", handler.Requests[1].body);  // stessa voce sul nuovo modello
+    }
+
+    [Fact]
+    public async Task Rotazione_LimiteAlMinuto_RiprovaLoStessoModello()
+    {
+        var handler = new FakeHandler((HttpStatusCode.TooManyRequests, MinuteQuota), (HttpStatusCode.OK, Ok()));
+        var (tts, changes) = Rotating(handler);
+
+        await tts.SynthesizeAsync("Ciao");
+
+        Assert.Equal(new[] { Rotation[0], Rotation[0] }, handler.Requests.Select(ModelOf));
+        Assert.False(tts.IsExhausted(Rotation[0]));
+        Assert.Empty(changes);
+    }
+
+    [Fact]
+    public async Task Rotazione_ModelloInesistente404_VieneSaltato()
+    {
+        var handler = new FakeHandler(
+            (HttpStatusCode.NotFound, "{\"error\":{\"code\":404,\"message\":\"models/x is not found\"}}"),
+            (HttpStatusCode.OK, Ok()));
+        var (tts, changes) = Rotating(handler);
+
+        await tts.SynthesizeAsync("Ciao");
+
+        Assert.Equal(new[] { Rotation[0], Rotation[1] }, handler.Requests.Select(ModelOf));
+        Assert.True(tts.IsExhausted(Rotation[0]));
+        Assert.Equal(new[] { Rotation[1] }, changes);
+    }
+
+    [Fact]
+    public async Task Rotazione_TuttiEsauriti_RiservaWindowsConUnSoloAvviso()
+    {
+        var handler = new FakeHandler(Rotation.Select(_ => (HttpStatusCode.TooManyRequests, DailyQuota)).ToArray());
+        var (tts, changes) = Rotating(handler);
+        var reasons = new List<string>();
+        var voice = new TextToSpeechFallback(tts, reasons.Add);
+
+        Assert.Null(await voice.TrySynthesizeAsync("prima battuta"));
+        Assert.Null(await voice.TrySynthesizeAsync("seconda battuta"));
+
+        Assert.Equal(Rotation, handler.Requests.Select(ModelOf));   // ogni modello provato una volta sola
+        Assert.All(Rotation, m => Assert.True(tts.IsExhausted(m)));
+        Assert.Single(reasons);
+        Assert.Contains("quota giornaliera", reasons[0]);
+        Assert.Empty(changes);
+        Assert.False(voice.Available);
+    }
+
+    [Fact]
+    public async Task Rotazione_ChiaveNonValida_NonProvaGliAltriModelli()
+    {
+        var handler = new FakeHandler((HttpStatusCode.Forbidden, "{\"error\":{\"message\":\"denied\"}}"));
+        var (tts, _) = Rotating(handler);
+
+        var ex = await Assert.ThrowsAsync<HarnessException>(() => tts.SynthesizeAsync("Ciao"));
+
+        Assert.Contains("403", ex.Message);
+        Assert.Single(handler.Requests);
+        Assert.False(tts.IsExhausted(Rotation[0]));
+    }
+
+    [Fact]
+    public void Impostazioni_ElencoModelli_ConCompatibilitaTtsModel()
+    {
+        Assert.Equal(new[] { "a", "b" }, new InterviewHarness.Config.Settings { TtsModels = { "a", " ", "b" }, TtsModel = "c" }.EffectiveTtsModels());
+        Assert.Equal(new[] { "c" }, new InterviewHarness.Config.Settings { TtsModel = "c" }.EffectiveTtsModels());
+        Assert.Empty(new InterviewHarness.Config.Settings().EffectiveTtsModels());
+        // settings.yaml del repository (senza l'eventuale settings.local.yaml di chi esegue i test)
+        var repository = HarnessConfig.ReadYaml<InterviewHarness.Config.Settings>(
+            Path.Combine(TestData.Config.RootDir, "config", "settings.yaml"));
+        Assert.Equal(Rotation, repository.EffectiveTtsModels());
     }
 }
