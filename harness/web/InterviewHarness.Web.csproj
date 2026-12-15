@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <!-- Dashboard locale (vedi harness/README.md, sezione Dashboard). Frontend statico in wwwroot, senza build. -->
+  <PropertyGroup>
+    <RootNamespace>InterviewHarness.Web</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\src\InterviewHarness.Core\InterviewHarness.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Estrazione del testo dai CV in PDF (licenza Apache 2.0). -->
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- wwwroot accanto all'eseguibile: la dashboard si avvia da qualunque cartella. -->
+    <Content Update="wwwroot\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
