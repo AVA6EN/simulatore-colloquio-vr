@@ -41,3 +41,14 @@ transcription_model: ""
 transcription_effort: low
 transcription_max_tokens: 4000
 transcription_timeout_seconds: 40
+
+# Voce del recruiter (text to speech): ogni battuta viene letta da una voce di Gemini,
+# con una richiesta in più a battuta (circa 30 per un colloquio). Si invia solo il testo
+# del recruiter, generato dal modello. Se Gemini dà errore o la quota è finita, la harness
+# avvisa una volta e usa la voce di Windows per il resto della sessione; senza nemmeno
+# quella, le battute restano solo scritte. tts_model vuoto = solo voce di Windows.
+# Voci: Sulafat (calda), Vindemiatrix, Callirrhoe, Kore... (elenco nella documentazione Gemini TTS).
+tts_model: gemini-3.8-flash-lite-tts
+tts_voice: Sulafat
+# Tempo massimo per ricevere l'audio di una battuta (misurati 3-4 s per una battuta di 11 s).
+tts_timeout_seconds: 60

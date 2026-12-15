@@ -19,6 +19,11 @@ namespace InterviewHarness.Config
         public string TranscriptionEffort { get; set; } = "low";
         public int TranscriptionMaxTokens { get; set; } = 4000;
         public int TranscriptionTimeoutSeconds { get; set; } = 40;
+        /// <summary>Modello Gemini per la voce del recruiter (text to speech); vuoto = voce di Windows.</summary>
+        public string TtsModel { get; set; } = "gemini-3.8-flash-lite-tts";
+        /// <summary>Voce predefinita di Gemini, es. Sulafat.</summary>
+        public string TtsVoice { get; set; } = "Sulafat";
+        public int TtsTimeoutSeconds { get; set; } = 60;
     }
 
     /// <summary>Una voce di harness/config/phases.yaml</summary>

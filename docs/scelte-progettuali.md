@@ -92,11 +92,21 @@ Il colloquio è pensato per essere parlato: la chat scritta è solo la riserva s
   Così restano invariati controlli, oscuramento dei dati, trascrizione salvata e formato di scambio,
   e si usa un solo fornitore. Costo: una richiesta in più per risposta; prova con una risposta
   letta di 59 parole: trascrizione identica in 2,4 secondi.
-- **Text to speech con Windows.** La voce di sistema (`System.Speech`, per esempio Microsoft Elsa
-  in italiano) è gratuita, istantanea e non consuma richieste. Le battute sono già brevi (massimo
-  60 parole) proprio perché vengono lette.
+- **Text to speech con Gemini, Windows come riserva.** All'inizio usavamo la voce di sistema
+  (`System.Speech`, Microsoft Elsa): gratuita e istantanea, ma nelle prove (15/12) suonava robotica e
+  pronunciava male anche parole frequenti nel colloquio come "recruiter". Ora le battute vengono lette
+  da Gemini TTS (`gemini-3.8-flash-lite-tts`, voce Sulafat, calda): stesso fornitore e stessa chiave,
+  nessun servizio in più. Costo: una richiesta in più per battuta (circa 11 a colloquio, circa 30 in più
+  contando anche le trascrizioni); latenza misurata 3-4 secondi per una battuta di 11 secondi, nascosta in parte
+  perché l'audio si scarica mentre il testo è già a schermo. La voce di Windows resta come riserva:
+  se Gemini dà errore, va in timeout o la quota è finita, la harness avvisa una volta e passa a Windows
+  per il resto della sessione, così il colloquio non si ferma mai; senza voce resta il testo.
+  Al modello si manda solo la frase da leggere, senza note di regia, che fanno cambiare la voce.
+  Le battute sono già brevi (massimo 60 parole) proprio perché vengono lette.
 - **Privacy.** L'audio arriva a Gemini senza oscuramento: l'avviso iniziale chiede di non dire a
-  voce dati personali. L'audio non viene salvato.
+  voce dati personali. L'audio non viene salvato. Per la voce del recruiter a Gemini arriva solo il
+  testo della battuta, generato dal modello (al massimo il recruiter ripete il nome del candidato):
+  nessun audio e nessun dato del CV.
 
 ## Limiti noti
 

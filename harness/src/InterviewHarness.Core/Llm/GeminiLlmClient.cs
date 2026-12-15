@@ -196,10 +196,10 @@ namespace InterviewHarness.Llm
             return delay > MaxRetryDelay ? MaxRetryDelay : delay;
         }
 
-        private static bool IsRetryable(HttpStatusCode code) =>
+        internal static bool IsRetryable(HttpStatusCode code) =>
             code == (HttpStatusCode)429 || (int)code >= 500;
 
-        private static string ErrorMessage(HttpStatusCode status, string body)
+        internal static string ErrorMessage(HttpStatusCode status, string body)
         {
             switch (status)
             {

@@ -52,6 +52,47 @@ namespace InterviewHarness.Speech
             return FromPcm16(pcm, sampleRate, channels);
         }
 
+        /// <summary>True se i byte iniziano con un'intestazione RIFF/WAVE.</summary>
+        public static bool IsWav(byte[] data) =>
+            data != null && data.Length >= 12 &&
+            Encoding.ASCII.GetString(data, 0, 4) == "RIFF" && Encoding.ASCII.GetString(data, 8, 4) == "WAVE";
+
+        /// <summary>
+        /// Legge un WAV PCM 16 bit: campioni, frequenza e canali. Salta i blocchi diversi da fmt/data
+        /// (es. LIST) e tollera una dimensione del blocco data più grande del file (audio generato in streaming).
+        /// </summary>
+        public static (byte[] Pcm, int SampleRate, int Channels) ReadPcm16(byte[] wav)
+        {
+            if (!IsWav(wav)) throw new HarnessException("Audio non in formato WAV.");
+            int sampleRate = 0, channels = 0, bits = 0, format = 0;
+            int position = 12;
+            while (position + 8 <= wav.Length)
+            {
+                string id = Encoding.ASCII.GetString(wav, position, 4);
+                long size = BitConverter.ToUInt32(wav, position + 4);
+                int start = position + 8;
+                if (id == "fmt " && start + 16 <= wav.Length)
+                {
+                    format = BitConverter.ToInt16(wav, start);
+                    channels = BitConverter.ToInt16(wav, start + 2);
+                    sampleRate = BitConverter.ToInt32(wav, start + 4);
+                    bits = BitConverter.ToInt16(wav, start + 14);
+                }
+                else if (id == "data")
+                {
+                    if (sampleRate <= 0 || channels <= 0) throw new HarnessException("WAV senza blocco fmt prima dei dati.");
+                    if (format != 1 || bits != 16) throw new HarnessException($"WAV non supportato (formato {format}, {bits} bit): serve PCM 16 bit.");
+                    int length = (int)Math.Min(size, wav.Length - start);
+                    length -= length % (2 * channels);
+                    var pcm = new byte[length];
+                    Buffer.BlockCopy(wav, start, pcm, 0, length);
+                    return (pcm, sampleRate, channels);
+                }
+                position = (int)Math.Min(int.MaxValue, start + size + (size % 2)); // i blocchi sono allineati a 2 byte
+            }
+            throw new HarnessException("WAV senza dati audio.");
+        }
+
         /// <summary>Livello di picco (0-1) di un buffer PCM 16 bit: serve a capire se il microfono ha sentito qualcosa.</summary>
         public static double PeakLevel(byte[] pcm, int offset = 0, int count = -1)
         {

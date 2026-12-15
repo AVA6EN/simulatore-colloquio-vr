@@ -23,7 +23,7 @@ try
         "eval" => await Commands.Eval(config, opts),
         "prompt" => Commands.Prompt(config, opts),
         "trascrivi" => await Commands.Transcribe(config, opts),
-        "prova-voce" => await Commands.VoiceCheck(config),
+        "prova-voce" => await Commands.VoiceCheck(config, opts),
         _ => Commands.Help(),
     };
 }
@@ -46,9 +46,10 @@ static class Commands
 
               chat        Colloquio: scegli il percorso (GEN AI o AR/VR), inserisci nome e CV,
                           rispondi al recruiter A VOCE (microfono) e ricevi il feedback.
-                          Il recruiter parla con la voce sintetica di Windows; se il microfono
-                          non va puoi sempre scrivere la risposta.
-              prova-voce  Prova voce del recruiter, microfono e trascrizione prima della demo
+                          Il recruiter parla con una voce di Gemini (riserva: voce di Windows);
+                          se il microfono non va puoi sempre scrivere la risposta.
+              prova-voce  Prova voce del recruiter, microfono e trascrizione prima della demo.
+                          Con un file (prova-voce frase.wav) salva solo la frase di prova di Gemini.
               trascrivi   Trascrive un file .wav con Gemini (prova senza microfono)
               eval        Esegue i casi di test in harness/evals/cases (tutti, o quello indicato)
               prompt      Mostra il system prompt del recruiter per una fase (non chiama l'API)
@@ -93,7 +94,7 @@ static class Commands
         // Di base il colloquio è a voce; la chat scritta resta la riserva se il microfono non va.
         Console.WriteLine();
         using VoiceChat? voice = !opts.TextOnly && !Console.IsInputRedirected && OperatingSystem.IsWindows()
-            ? VoiceChat.Create(config, client) : null;
+            ? VoiceChat.Create(config, client, CreateTextToSpeech(config)) : null;
 
         Console.WriteLine($"\nColloquio per {setup.Position.Title} ({setup.Position.Company}) con {setup.Persona.Name}, {setup.Persona.Role}.");
         if (OperatingSystem.IsWindows() && voice?.CanListen == true)
@@ -109,8 +110,9 @@ static class Commands
         var turn = await Waiting(() => session.StartAsync());
         while (true)
         {
-            PrintTurn(turn, session, opts.Json);
+            // Prima la voce (l'audio si scarica in sottofondo), poi il testo a schermo.
             if (OperatingSystem.IsWindows()) voice?.Say(turn.Speech);
+            PrintTurn(turn, session, opts.Json);
             if (turn.EndOfInterview) break;
 
             string? answer = await ReadAnswer(setup.Student.FirstName, voice);
@@ -171,17 +173,34 @@ static class Commands
     }
 
     /// <summary>Controllo prima della demo: voce del recruiter, microfono e trascrizione.</summary>
-    public static async Task<int> VoiceCheck(HarnessConfig config)
+    public static async Task<int> VoiceCheck(HarnessConfig config, Options opts)
     {
+        const string sample = "Ciao, sono la voce del recruiter. Se mi senti bene, la sintesi vocale funziona.";
+        if (opts.Positional != null)
+        {
+            // Solo sintesi: salva il WAV di Gemini senza usare casse né microfono.
+            using var gemini = CreateTextToSpeech(config) as InterviewHarness.Speech.GeminiTextToSpeech
+                ?? throw new HarnessException("tts_model è vuoto in settings.yaml: la voce Gemini è disattivata.");
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            byte[] wav = await Waiting(() => gemini.SynthesizeAsync(sample), "sto generando la voce");
+            File.WriteAllBytes(opts.Positional, wav);
+            var (pcm, rate, channels) = InterviewHarness.Speech.Wav.ReadPcm16(wav);
+            Console.WriteLine($"Voce {gemini.Voice} ({gemini.Model}): {pcm.Length / (2.0 * channels * rate):0.0} s di audio, " +
+                              $"{rate} Hz, ricevuto in {watch.Elapsed.TotalSeconds:0.0} s. Salvato in {Path.GetFullPath(opts.Positional)}");
+            return 0;
+        }
+
         if (!OperatingSystem.IsWindows()) throw new HarnessException("La voce è disponibile solo su Windows.");
-        using var voice = VoiceChat.Create(config, CreateClient(config));
+        using var voice = VoiceChat.Create(config, CreateClient(config), CreateTextToSpeech(config));
         if (voice == null) throw new HarnessException("Né microfono né voce sintetica disponibili.");
         if (voice.CanSpeak)
         {
             Console.WriteLine("\nAscolta: il recruiter dice una frase di prova.");
-            voice.Say("Ciao, sono la voce del recruiter. Se mi senti bene, la sintesi vocale funziona.");
-            voice.WaitSpeaking(TimeSpan.FromSeconds(15));
+            voice.Say(sample);
+            voice.WaitSpeaking(TimeSpan.FromSeconds(40));
         }
+        if (!voice.CanSpeak)
+            Console.WriteLine("Nessuna voce funzionante: durante il colloquio le battute del recruiter saranno solo scritte.");
         if (!voice.CanListen) return 1;
         while (true)
         {
@@ -190,8 +209,10 @@ static class Commands
             string? heard = await voice.ListenAsync((call, label) => Waiting(call, label));
             if (heard == null) continue;
             Console.WriteLine($"Ho capito: {heard}");
+            if (!voice.CanSpeak) return 0;
+            Console.WriteLine("Ascolta: il recruiter ripete la frase.");
             voice.Say(heard);
-            voice.WaitSpeaking(TimeSpan.FromSeconds(30));
+            voice.WaitSpeaking(TimeSpan.FromSeconds(60));
             return 0;
         }
     }
@@ -304,7 +325,19 @@ static class Commands
         finally { stop.Cancel(); await spinner; }
     }
 
-    private static InterviewHarness.Llm.ILlmClient CreateClient(HarnessConfig config)
+    private static InterviewHarness.Llm.ILlmClient CreateClient(HarnessConfig config) =>
+        new InterviewHarness.Llm.GeminiLlmClient(ApiKey(config));
+
+    /// <summary>Voce Gemini del recruiter; null se tts_model è vuoto (si usa la voce di Windows).</summary>
+    private static InterviewHarness.Speech.ITextToSpeech? CreateTextToSpeech(HarnessConfig config)
+    {
+        var s = config.Settings;
+        if (string.IsNullOrWhiteSpace(s.TtsModel)) return null;
+        return new InterviewHarness.Speech.GeminiTextToSpeech(ApiKey(config), s.TtsModel, s.TtsVoice,
+            TimeSpan.FromSeconds(s.TtsTimeoutSeconds));
+    }
+
+    private static string ApiKey(HarnessConfig config)
     {
         const string variable = "GEMINI_API_KEY";
 
@@ -321,8 +354,7 @@ static class Commands
         }
         if (string.IsNullOrEmpty(key))
             throw new HarnessException($"Chiave API mancante: imposta {variable} oppure crea harness/.env con la riga {variable}=...");
-
-        return new InterviewHarness.Llm.GeminiLlmClient(key);
+        return key;
     }
 
     private static void PrintTurn(RecruiterTurn turn, InterviewSession session, bool json)

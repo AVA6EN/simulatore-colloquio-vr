@@ -86,18 +86,27 @@ Di base il colloquio è a voce (solo Windows):
   con una richiesta separata (`Speech/SpeechTranscriber.cs`, prompt `prompts/transcription.md`).
   Il testo trascritto entra nel colloquio come una risposta scritta, compreso l'oscuramento dei dati.
   Un audio muto viene scartato prima dell'invio.
-- **Text to speech.** Le battute della recruiter vengono lette con una voce di Windows nella
-  lingua del colloquio (System.Speech, per esempio Microsoft Elsa). Premere Invio interrompe la voce.
+- **Text to speech.** Le battute della recruiter vengono lette da una voce di Gemini
+  (`Speech/GeminiTextToSpeech.cs`, modello `gemini-3.8-flash-lite-tts`, voce Sulafat) e suonate
+  con NAudio. L'audio si scarica mentre il testo è già a schermo (circa 3 secondi per una battuta).
+  Premere Invio interrompe la voce. Se Gemini dà errore o la quota è finita, la harness avvisa una
+  volta in grigio e usa la voce di Windows (System.Speech, per esempio Microsoft Elsa) per il resto
+  della sessione; senza nemmeno quella, le battute restano solo scritte.
 - **Riserva scritta.** Se il microfono non c'è o la trascrizione non riesce, basta scrivere la
   risposta e premere Invio. `chat --testo` disattiva microfono e voce.
 
 ```bash
 dotnet run --project harness/cli -- prova-voce          # voce, microfono e trascrizione
+dotnet run --project harness/cli -- prova-voce frase.wav # salva la frase di prova di Gemini, senza casse
 dotnet run --project harness/cli -- trascrivi file.wav  # trascrizione di un file, senza microfono
 ```
 
 Ogni risposta a voce costa una richiesta Gemini in più (circa 20 per un colloquio completo invece
 di 11). Il modello di trascrizione si può cambiare con `transcription_model` in `config/settings.yaml`.
+Anche la voce costa una richiesta in più per ogni battuta del recruiter (circa 11 a colloquio:
+con le trascrizioni si arriva a circa 30 richieste Gemini in più), sul modello TTS: `tts_model`, `tts_voice` e `tts_timeout_seconds`
+in `config/settings.yaml`; `tts_model: ""` usa solo la voce di Windows. A Gemini viene inviato
+solo il testo del recruiter, generato dal modello, non dati del candidato.
 
 ```bash
 dotnet run --project harness/cli -- eval
