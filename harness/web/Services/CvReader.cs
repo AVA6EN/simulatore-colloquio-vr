@@ -55,6 +55,16 @@ public static partial class CvReader
         }
     }
 
+    /// <summary>True se i primi byte contengono l'intestazione %PDF (il tipo vero, non solo l'estensione).</summary>
+    public static bool LooksLikePdf(ReadOnlySpan<byte> bytes)
+    {
+        var head = bytes[..Math.Min(bytes.Length, 1024)];
+        return head.IndexOf("%PDF-"u8) >= 0;
+    }
+
+    /// <summary>Testo normalizzato di un PDF ("" se è una scansione senza testo); ApiException se è danneggiato o protetto.</summary>
+    public static string ExtractPdf(byte[] bytes) => Normalize(ReadPdf(bytes));
+
     private static string ReadPdf(byte[] bytes)
     {
         try

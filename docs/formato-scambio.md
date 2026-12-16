@@ -188,3 +188,88 @@ Questi stati non arrivano dalla harness: li decide Unity in base al flusso.
   Il formato dei messaggi non cambia: la risposta arriva sempre come testo.
 - Sintesi vocale e lip sync restano a carico di Unity: la harness consegna testo e metadati
   (da terminale la voce è quella di Windows).
+
+---
+
+## 7. Avvio dalla dashboard: argomento `-harness-sessione`
+
+Nella presentazione il candidato non usa la chat: apre la **pagina di avvio** della dashboard
+(`dotnet run --project harness/web`), sceglie la posizione, scrive il nome, carica il CV in PDF e
+preme **Avvia colloquio**. La dashboard estrae il testo del PDF, scrive un file di sessione e lancia
+la build di Unity per PC. Da lì il colloquio si svolge tutto in Unity, con `InterviewController`
+come descritto sopra: Unity non parla con la dashboard.
+
+**Riga di comando.** L'eseguibile riceve due argomenti separati:
+
+```
+Colloquio.exe -harness-sessione "C:\...\harness\runs\sessione-corrente.json"
+```
+
+- il percorso è **assoluto** e può contenere spazi (arriva come un solo argomento);
+- la cartella di lavoro del processo è quella dell'eseguibile;
+- la chiave Gemini **non** è negli argomenti né nel file: arriva nella variabile d'ambiente
+  `GEMINI_API_KEY` del processo, che `GenAiInterview.InitializeAsync()` legge già se non riceve la chiave.
+
+**Il file è un `SessionStart` 1.0** (sezione 1), codifica UTF-8 senza BOM, sempre con `student_profile`:
+
+```json
+{
+  "version": "1.0",
+  "type": "session_start",
+  "student_profile_id": "",
+  "position_id": "junior-genai-specialist",
+  "recruiter_id": "",
+  "difficulty": "",
+  "student_profile": {
+    "first_name": "Giulia",
+    "course": "",
+    "cv": "testo estratto dal PDF…"
+  }
+}
+```
+
+È valido per lo schema `session_start.schema.json`. La dashboard ha già controllato percorso, nome
+(1-60 caratteri, non un percorso di file) e CV (1-12.000 caratteri) con le stesse regole della harness.
+Il file viene sovrascritto a ogni avvio (scrittura atomica: non si legge mai a metà) e contiene dati
+personali: resta in `harness/runs/`, esclusa da git, e Unity non deve copiarlo altrove.
+
+**Lettura in Unity** (per esempio nello `Start` del menu):
+
+```csharp
+using System;
+using System.IO;
+using InterviewHarness.Exchange;
+
+static string SessionFileFromCommandLine()
+{
+    string[] args = Environment.GetCommandLineArgs();
+    for (int i = 0; i < args.Length - 1; i++)
+        if (args[i] == "-harness-sessione") return args[i + 1];
+    return null;
+}
+
+// ...
+string path = SessionFileFromCommandLine();
+if (path != null && File.Exists(path))
+{
+    SessionStart start = ExchangeSerializer.FromJson<SessionStart>(File.ReadAllText(path));
+    await genAi.InitializeAsync();                       // chiave da GEMINI_API_KEY
+    var turn = await genAi.Controller.StartAsync(start, genAi.LifetimeToken);
+    // Si entra subito nella stanza: niente menu, i dati del candidato sono già scelti.
+}
+else
+{
+    // Nessun argomento (avvio dall'Editor o con doppio clic): modalità libera, con il menu
+    // dei percorsi (InterviewController.Positions) e l'inserimento di nome e CV.
+}
+```
+
+- Se l'argomento c'è ma il file manca o non si legge, Unity mostra un messaggio e torna al menu.
+- Se `StartAsync` lancia `HarnessException` (per esempio un file scritto a mano non valido), il
+  messaggio è già in italiano e si può mostrare così com'è.
+- La dashboard considera il colloquio "in corso" finché il **processo** Unity è aperto: alla chiusura
+  dell'applicazione la pagina torna al modulo per il candidato successivo. Unity non deve fare
+  altro per segnalarlo.
+- Il percorso dell'eseguibile si imposta sul computer della demo, nella pagina di avvio
+  (sezione "Applicazione Unity", salvato in `harness/config/settings.local.yaml` come `unity_exe`)
+  oppure con la variabile `HARNESS_UNITY_EXE`. Procedura: [Dashboard](../harness/README.md#dashboard).

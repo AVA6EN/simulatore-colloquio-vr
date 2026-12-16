@@ -92,13 +92,36 @@ public sealed partial class SettingsService
             ("tts_model", null), // tts_models lo sostituisce: evita valori in conflitto
         };
 
-        string existing = File.Exists(LocalPath) ? File.ReadAllText(LocalPath) : "";
-        // Copia di sicurezza la prima volta che la dashboard riscrive un file scritto a mano.
-        if (existing.Length > 0 && !existing.Contains(Marker, StringComparison.Ordinal))
-            File.WriteAllText(BackupPath, existing);
-        WriteLocal(LocalYaml.Apply(existing, values, Marker));
-        _host.Reload();
+        SaveLocal(values);
         return Read();
+    }
+
+    /// <summary>Scrive una sola chiave in settings.local.yaml (null = la toglie), lasciando il resto com'è.</summary>
+    public void SaveLocalValue(string key, object? value) => SaveLocal(new List<(string, object?)> { (key, value) });
+
+    private void SaveLocal(IReadOnlyList<(string Key, object? Value)> values)
+    {
+        lock (_writeGate)
+        {
+            string existing = File.Exists(LocalPath) ? File.ReadAllText(LocalPath) : "";
+            // Copia di sicurezza la prima volta che la dashboard riscrive un file scritto a mano.
+            if (existing.Length > 0 && !existing.Contains(Marker, StringComparison.Ordinal))
+                File.WriteAllText(BackupPath, existing);
+            WriteLocal(LocalYaml.Apply(existing, values, Marker));
+        }
+        _host.Reload();
+    }
+
+    private readonly object _writeGate = new();
+
+    /// <summary>Valore di una chiave in settings.local.yaml, se c'è, altrimenti in settings.yaml (stringa vuota se assente).</summary>
+    public string ReadString(string key)
+    {
+        if (ReadLocal().TryGetValue(key, out var local) && local is string localText) return localText;
+        string path = Path.Combine(ConfigDir, "settings.yaml");
+        if (!File.Exists(path)) return "";
+        var values = new DeserializerBuilder().Build().Deserialize<Dictionary<string, object>>(File.ReadAllText(path));
+        return values != null && values.TryGetValue(key, out var value) && value is string text ? text : "";
     }
 
     /// <summary>Riga di commento che la dashboard aggiunge al file la prima volta che lo scrive.</summary>

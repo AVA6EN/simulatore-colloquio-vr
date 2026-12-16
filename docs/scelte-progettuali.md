@@ -156,9 +156,41 @@ Per la demo e per il gruppo le funzioni erano sparse tra comandi, file di config
   la dashboard cambia solo le righe delle chiavi che gestisce e lascia commenti e altre chiavi; la
   prima volta ne salva una copia (`settings.local.yaml.bak`, esclusa da git).
 
+### 11.1 Da pannello di prova a pagina di avvio di Unity (15/12)
+
+Il lavoro finale si presenta con l'avatar nella stanza virtuale, non con una chat in una pagina web.
+La dashboard con sette pagine era utile a noi per collaudare la harness, ma per il candidato erano
+troppe cose. Ora, di default, è **una sola pagina**: posizione, nome, CV in PDF e "Avvia colloquio",
+che lancia la build di Unity con i dati già pronti; il colloquio poi si svolge tutto in Unity, che usa
+direttamente `InterviewHarness.Core`.
+
+- **Le pagine di prova restano, dietro `--strumenti`.** Servono a noi per provare prompt, voce e
+  valutazioni senza Unity. Senza il flag le loro API rispondono 404, così la pagina di avvio non
+  espone niente che il candidato non debba usare. `--demo` da solo non le abilita: demo e strumenti
+  sono due scelte diverse (provare l'avvio senza Unity, oppure lavorare sulla harness).
+- **Un file, non un canale.** La dashboard passa la sessione a Unity con un file JSON e l'argomento
+  `-harness-sessione`, non con un server o una porta: Unity non deve sapere che la dashboard esiste,
+  e il file è un `SessionStart` 1.0, lo stesso messaggio del contratto, che Unity passa così com'è a
+  `InterviewController.StartAsync`. Nessun formato nuovo da mantenere (per questo il file non ha campi
+  in più come la data: lo schema non li ammette).
+- **Il browser non sceglie cosa lanciare.** Il percorso dell'eseguibile viene solo da `unity_exe`
+  (impostazioni locali) o da `HARNESS_UNITY_EXE`; la richiesta di avvio contiene solo i dati del
+  candidato. Il processo parte senza shell e con gli argomenti separati (`ArgumentList`), quindi un
+  nome o un percorso con spazi o caratteri strani non può diventare un comando. Il salvataggio del
+  percorso accetta solo un `.exe` esistente con percorso assoluto, ed è protetto come le altre
+  richieste dal controllo anti cross-site.
+- **La chiave nell'ambiente del processo.** `GEMINI_API_KEY` arriva a Unity come variabile d'ambiente,
+  che il componente `GenAiInterview` legge già: mai negli argomenti (visibili a chiunque elenchi i
+  processi), nel file o nelle risposte.
+- **Solo PDF.** Il candidato ha il CV in PDF; il testo incollato e i profili di esempio restano negli
+  strumenti. Il tipo si controlla dall'intestazione `%PDF`, e gli errori tipici (scansione senza
+  testo, file protetto, troppo grande o troppo lungo) si spiegano sotto il campo.
+- **Lo stato è il processo.** "In corso" finché il processo Unity è aperto, controllato con un polling
+  leggero; un solo Unity alla volta. Così Unity non deve comunicare niente alla dashboard.
+
 ## Limiti noti
 
-- La parte 3D (avatar, animazioni) non è nel repository: il simulatore si usa da terminale o dalla dashboard, a voce.
+- La parte 3D (avatar, animazioni) non è in questo repository: la dashboard la lancia come eseguibile esterno; senza la build di Unity il simulatore si prova da terminale o con `--strumenti`.
 - La voce del terminale funziona solo su Windows; su altri sistemi resta la chat scritta.
 - Sul piano gratuito i limiti giornalieri e i tempi di risposta non bastano per un uso in classe:
   serve una chiave a pagamento, oppure vanno accettate attese fino a 10-15 secondi per battuta nelle ore di punta.

@@ -17,6 +17,12 @@ public sealed class HarnessHostOptions
     public HttpMessageHandler? LlmHandler { get; set; }
     /// <summary>Handler HTTP per la voce (test con server finto); null = rete vera.</summary>
     public HttpMessageHandler? TtsHandler { get; set; }
+    /// <summary>Pagine e API per gli sviluppatori (colloquio in chat, cronologia, eval...): solo con --strumenti.</summary>
+    public bool Tools { get; set; }
+    /// <summary>False nei test: non leggere HARNESS_UNITY_EXE dall'ambiente.</summary>
+    public bool ReadUnityExeFromEnvironment { get; set; } = true;
+    /// <summary>In --demo, dopo quanto il finto Unity "termina".</summary>
+    public TimeSpan DemoUnityDuration { get; set; } = TimeSpan.FromSeconds(8);
 }
 
 /// <summary>
@@ -48,6 +54,13 @@ public sealed class HarnessHost : IDisposable
 
     /// <summary>Solo sì/no: la chiave non viene mai restituita.</summary>
     public bool HasApiKey => !string.IsNullOrEmpty(_apiKey);
+
+    public HarnessHostOptions Options => _options;
+
+    /// <summary>
+    /// La chiave per l'ambiente del processo Unity (ProcessStartInfo.Environment): mai in argomenti, file, log o risposte.
+    /// </summary>
+    internal string? ApiKeyForChildProcess => _apiKey;
 
     /// <summary>Il modello si può chiamare: in demo sempre (modello finto), altrimenti serve la chiave.</summary>
     public bool CanCallModel => Demo || HasApiKey;
